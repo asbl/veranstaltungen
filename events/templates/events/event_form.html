@@ -13,7 +13,13 @@
         {{ form.description.errors }}
         <label for="{{ form.description.id_for_label }}">{{ form.description.label }} {% include "events/_required_badge.html" with field=form.description %}</label>
         {% include "events/_simple_editor_field.html" with field=form.description %}
-        <details class="form-more-options"{% if event and event.planning_enabled or event and event.has_access_password or event and event.auto_readonly %} open{% endif %}>
+        {{ form.access_password.errors }}
+        <p class="form-row">
+            <label for="{{ form.access_password.id_for_label }}">{{ form.access_password.label }} {% include "events/_required_badge.html" with field=form.access_password %}</label>
+            {{ form.access_password }}
+            <span class="muted small">{{ form.access_password.help_text }}</span>
+        </p>
+        <details class="form-more-options"{% if event and event.planning_enabled or event and event.auto_readonly %} open{% endif %}>
             <summary>Weitere Optionen</summary>
             {{ form.planning_enabled.errors }}
             <p class="form-row">
@@ -21,14 +27,8 @@
                 <label for="{{ form.planning_enabled.id_for_label }}">{{ form.planning_enabled.label }} {% include "events/_required_badge.html" with field=form.planning_enabled %}</label>
                 {% if form.planning_enabled.help_text %}<span class="muted small">{{ form.planning_enabled.help_text }}</span>{% endif %}
             </p>
-            {{ form.access_password.errors }}
-            <p class="form-row">
-                <label for="{{ form.access_password.id_for_label }}">{{ form.access_password.label }} {% include "events/_required_badge.html" with field=form.access_password %}</label>
-                {{ form.access_password }}
-                <span class="muted small">{{ form.access_password.help_text }}</span>
-            </p>
             {{ form.allow_known_persons_signup.errors }}
-            <p class="form-row" id="allow-known-persons-row" data-existing-password="{% if event and event.has_access_password %}true{% else %}false{% endif %}">
+            <p class="form-row" id="allow-known-persons-row">
                 {{ form.allow_known_persons_signup }}
                 <label for="{{ form.allow_known_persons_signup.id_for_label }}">{{ form.allow_known_persons_signup.label }} {% include "events/_required_badge.html" with field=form.allow_known_persons_signup %}</label>
                 <span class="muted small">{{ form.allow_known_persons_signup.help_text }}</span>
@@ -162,23 +162,6 @@
                 }
             });
         });
-
-        // „Bekannte Personen dürfen sich ohne Schlüssel anmelden“ ist nur
-        // relevant, wenn die Veranstaltung über ein Zugangspasswort geschützt
-        // ist - daher erscheint die Option erst, wenn ein Passwort eingegeben
-        // wird (oder bereits eines gesetzt ist).
-        (function () {
-            var pwd = document.getElementById("id_access_password");
-            var knownRow = document.getElementById("allow-known-persons-row");
-            if (!pwd || !knownRow) {
-                return;
-            }
-            function updateKnownVisibility() {
-                knownRow.hidden = pwd.value.length > 0 || knownRow.dataset.existingPassword === "true";
-            }
-            pwd.addEventListener("input", updateKnownVisibility);
-            updateKnownVisibility();
-        })();
 
         (function () {
             var prefix = "{{ formset.prefix }}";

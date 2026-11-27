@@ -10,6 +10,8 @@ class ListSettingsTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='lists', password='test')
         self.event = Event.objects.create(title='Listen-Test', created_by=self.user)
+        self.event.access_password_hash = 'gesetzt'
+        self.event.save()
         self.client.force_login(self.user)
 
     def data(self):

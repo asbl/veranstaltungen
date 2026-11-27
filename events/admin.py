@@ -45,8 +45,35 @@ class BroughtPersonInline(admin.TabularInline):
     extra = 0
 
 
+class EventAdminForm(forms.ModelForm):
+    """Auch im Admin gibt es keine Veranstaltung ohne Zugangspasswort."""
+
+    access_password = forms.CharField(
+        label="Zugangspasswort",
+        required=False,
+        widget=forms.PasswordInput(render_value=False),
+        help_text="Pflicht für neue Veranstaltungen. Beim Bearbeiten leer lassen, um es beizubehalten.",
+    )
+
+    class Meta:
+        model = Event
+        exclude = ["access_password_hash"]
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("access_password") and not self.instance.has_access_password:
+            self.add_error("access_password", "Jede Veranstaltung braucht ein Zugangspasswort.")
+        return cleaned
+
+    def save(self, commit=True):
+        if self.cleaned_data.get("access_password"):
+            self.instance.set_access_password(self.cleaned_data["access_password"])
+        return super().save(commit)
+
+
 @admin.register(Event)
 class EventAdmin(admin.ModelAdmin):
+    form = EventAdminForm
     list_display = ("title", "location", "has_access_password", "created_by", "created_at")
     filter_horizontal = ("editors",)
     inlines = [EventDayInline]

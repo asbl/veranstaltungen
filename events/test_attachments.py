@@ -26,7 +26,7 @@ class AttachmentTests(TestCase):
         settings.enable()
         self.addCleanup(settings.disable)
         self.user = get_user_model().objects.create_user(username='attachments')
-        self.event = Event.objects.create(title='Flyer', created_by=self.user, planning_enabled=True)
+        self.event = Event.objects.create(title='Flyer', created_by=self.user, planning_enabled=True, access_password_hash='gesetzt')
         self.client.force_login(self.user)
 
     def data(self):
@@ -63,6 +63,7 @@ class AttachmentTests(TestCase):
     def test_creation_and_failed_submission(self):
         data = self.data()
         data['list_advert_uploads'] = upload()
+        data['access_password'] = 'geheim'
         response = self.client.post(reverse('events:event_create'), data)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(ListAttachment.objects.count(), 1)

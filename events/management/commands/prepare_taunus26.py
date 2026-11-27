@@ -57,7 +57,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--access-code",
             help="Zugangsschlüssel der Veranstaltung (alternativ ENV TAUNUS26_ACCESS_CODE). "
-                 "Ohne Angabe wird kein Passwort gesetzt - das Schlüsselwort wird nie im Code abgelegt.",
+                 "Pflicht, solange keines gesetzt ist - das Schlüsselwort wird nie im Code abgelegt.",
         )
 
     @transaction.atomic
@@ -86,10 +86,8 @@ class Command(BaseCommand):
                 event.set_access_password(access_code)
                 event.save(update_fields=["access_password_hash"])
             else:
-                self.stdout.write(self.style.WARNING(
-                    "Kein Zugangsschlüssel gesetzt (--access-code oder TAUNUS26_ACCESS_CODE fehlt); "
-                    "die Veranstaltung bleibt ohne Passwort zugänglich."
-                ))
+                # atomic: die gerade angelegte Veranstaltung wird zurückgerollt
+                raise CommandError("Zugangsschlüssel fehlt (--access-code oder TAUNUS26_ACCESS_CODE).")
         if event_date:
             existing_day = event.days.first()
             if existing_day and existing_day.date != event_date:

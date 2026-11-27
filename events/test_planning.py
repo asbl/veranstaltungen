@@ -198,6 +198,8 @@ class PlanningTests(TestCase):
 
     def test_planning_event_can_be_edited_without_a_date_then_assigns_pending_duties(self):
         duty = Duty.objects.create(event=self.event, title="Aufbau", start_time=time(9))
+        self.event.set_access_password("geheim")
+        self.event.save()
         url = reverse("events:event_edit", args=[self.event.pk])
         data = {"title": self.event.title, "planning_enabled": "on", "days-TOTAL_FORMS": "1", "days-INITIAL_FORMS": "0", "days-MIN_NUM_FORMS": "0", "days-MAX_NUM_FORMS": "1000"}
         response = self.client.post(url, data)

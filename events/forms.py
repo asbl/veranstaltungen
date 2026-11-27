@@ -57,11 +57,7 @@ class EventForm(forms.ModelForm):
         label="Zugangspasswort",
         required=False,
         widget=forms.PasswordInput(render_value=False),
-        help_text=(
-            "Muss beim ersten Aufruf der Veranstaltung einmalig eingegeben werden. "
-            "Leer lassen für keinen Zugangsschutz. Beim Bearbeiten: leer lassen, um "
-            "das bestehende Passwort unverändert zu lassen."
-        ),
+        help_text="Muss beim ersten Aufruf der Veranstaltung einmalig eingegeben werden und dient als Einladungscode.",
     )
 
     class Meta:
@@ -98,7 +94,10 @@ class EventForm(forms.ModelForm):
                 choices=[(str(file.pk), file.original_name) for file in existing], widget=forms.CheckboxSelectMultiple)
             self.list_rows.append({**row, "enabled_field": self[enabled], "description_field": self[description],
                 "status_field": status_field, "uploads_field": self[uploads], "removals_field": self[removals], "attachments": existing})
-        if self.instance.pk and self.instance.has_access_password:
+        # Pflicht, solange noch keines gesetzt ist; sonst heißt "leer" unverändert.
+        has_password = bool(self.instance.pk and self.instance.has_access_password)
+        self.fields["access_password"].required = not has_password
+        if has_password:
             self.fields["access_password"].help_text = (
                 "Es ist bereits ein Passwort gesetzt. Leer lassen, um es beizubehalten, "
                 "oder ein neues eingeben, um es zu ersetzen."

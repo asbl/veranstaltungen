@@ -3712,7 +3712,8 @@ class FeedbackUrlTests(TestCase):
 
     def setUp(self):
         self.owner = User.objects.create(username="fb_orga", email="fb_orga@example.com")
-        self.event = Event.objects.create(title="FB Event", created_by=self.owner, planning_enabled=True)
+        self.event = Event.objects.create(title="FB Event", created_by=self.owner, planning_enabled=True,
+                                          access_password_hash="gesetzt")
         self.client.force_login(self.owner)
 
     def _formset_data(self, **extra):
@@ -3861,3 +3862,27 @@ class InvitationLoginTests(TestCase):
             self.assertEqual(client.session.get_expire_at_browser_close(), not remember)
             if remember:
                 self.assertEqual(client.session.get_expiry_age(), 60 * 60 * 24 * 30)
+
+
+class EventPasswordRequiredTests(TestCase):
+    def test_new_event_needs_password(self):
+        form = EventForm({"title": "Ohne"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("access_password", form.errors)
+
+    def test_existing_password_is_kept_but_missing_one_must_be_set(self):
+        event = _event_with_code()
+        self.assertTrue(EventForm({"title": "Neu"}, instance=event).is_valid())
+        legacy = Event.objects.create(title="Alt")
+        self.assertIn("access_password", EventForm({"title": "Alt"}, instance=legacy).errors)
+
+    def test_admin_requires_password_too(self):
+        admin_user = User.objects.create_superuser("chef", "chef@example.com", "x")
+        client = Client()
+        client.force_login(admin_user)
+        data = {"title": "Per Admin", "list_settings": "[]", "days-TOTAL_FORMS": "0", "days-INITIAL_FORMS": "0"}
+        response = client.post("/admin/events/event/add/", data)
+        self.assertContains(response, "braucht ein Zugangspasswort")
+        self.assertFalse(Event.objects.exists())
+        client.post("/admin/events/event/add/", {**data, "access_password": "geheim"})
+        self.assertTrue(Event.objects.get().check_access_password("geheim"))
