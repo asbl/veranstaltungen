@@ -400,6 +400,11 @@ def has_event_access(request, event):
     return bool(cache.get(_event_access_cache_key(request, event)))
 
 
+def has_unlocked_event(request, event):
+    """Wurde in dieser Sitzung das Zugangspasswort der Veranstaltung eingegeben?"""
+    return bool(cache.get(_event_access_cache_key(request, event)))
+
+
 def grant_event_access(request, event):
     cache.set(_event_access_cache_key(request, event), True, timeout=EVENT_ACCESS_TTL)
     cache.delete(_event_access_attempt_key(request, event))

@@ -12,7 +12,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from .models import is_known_person
+from .models import Event, is_known_person
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +24,54 @@ SIGNUP_BLOCKED_MESSAGE = (
     "Gerade kann kein neues Konto angelegt werden. Bitte versuche es später "
     "noch einmal oder wende dich an das Orga-Team."
 )
+
+
+# Neue Anmeldungen nur auf Einladung: Wer noch zu keiner Veranstaltung gehört,
+# braucht den Code (Zugangspasswort) einer Veranstaltung.
+REMEMBER_SESSION_KEY = "remember_30_days"
+REMEMBER_LABEL = "30 Tage auf diesem Gerät angemeldet bleiben"
+
+
+def _event_code_field():
+    return forms.CharField(
+        label="Veranstaltungscode (nur bei der ersten Anmeldung)",
+        required=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "off"}),
+    )
+
+
+def _remember_field():
+    return forms.BooleanField(label=REMEMBER_LABEL, required=False)
+
+
+def _is_invited(user):
+    """Admins und alle, die schon mit einer Veranstaltung zu tun hatten."""
+    return (
+        user.is_staff
+        or user.attendances.exists()
+        or user.declines.exists()
+        or user.event_visits.exists()
+        or user.editor_of_events.exists()
+        or user.created_events.exists()
+    )
+
+
+def _has_event_code(request, code):
+    """True, wenn jetzt ein gültiger Veranstaltungscode eingegeben wurde oder
+    die Sitzung schon eine Veranstaltung damit freigeschaltet hat."""
+    from .views import grant_event_access, has_unlocked_event  # Zirkelimport
+
+    events = Event.objects.exclude(access_password_hash="")
+    if not code:
+        return any(has_unlocked_event(request, event) for event in events)
+    if not ratelimit.consume(request, action="event_code"):
+        raise forms.ValidationError("Zu viele Versuche. Bitte versuche es später erneut.")
+    matches = [event for event in events if event.check_access_password(code)]
+    if not matches:
+        raise forms.ValidationError("Dieser Veranstaltungscode ist falsch.")
+    for event in matches:
+        grant_event_access(request, event)
+    return True
 
 
 def _honeypot_field():
@@ -81,15 +129,27 @@ class RequestLoginCodeOrSignupForm(RequestLoginCodeForm):
     dann noch einmal Code anfordern".
     """
 
+    event_code = _event_code_field()
+    remember = _remember_field()
     hp_feld = _honeypot_field()
 
     def clean_email(self):
         _reject_bots(self.data)
         email = super().clean_email()
-        if email and not self._user:
+        if not email or (self._user and _is_invited(self._user)):
+            return email
+        if not _has_event_code(context.request, self.data.get("event_code", "").strip()):
+            # Nicht eingeladen: kein Konto, keine Mail, gleiche Antwort wie sonst.
+            self._user = None
+        elif not self._user:
             _check_signup_limits(context.request)
             self._user = self._get_or_create_user(email)
         return email
+
+    def clean(self):
+        cleaned = super().clean()
+        context.request.session[REMEMBER_SESSION_KEY] = bool(cleaned.get("remember"))
+        return cleaned
 
     def _get_or_create_user(self, email):
         """User.email/EmailAddress.email sind nicht DB-unique (ACCOUNT_UNIQUE_EMAIL
@@ -124,6 +184,13 @@ class EventAccessLoginCodeForm(RequestLoginCodeForm):
     lassen (siehe ACCOUNT_PREVENT_ENUMERATION); übernimmt zusätzlich allauths
     Rate-Limit für Code-Anfragen („request_login_code“ je E-Mail und IP)."""
 
+    remember = _remember_field()
+
+    def clean(self):
+        cleaned = super().clean()
+        context.request.session[REMEMBER_SESSION_KEY] = bool(cleaned.get("remember"))
+        return cleaned
+
     def clean_email(self):
         email = super().clean_email()
         if email and getattr(self, "_user", None) and not is_known_person(self._user):
@@ -153,10 +220,16 @@ class LoginOrSignupForm(LoginForm):
     E-Mail-Adressen direkt registriert statt in die alte Sackgasse zu laufen.
     """
 
+    event_code = _event_code_field()
     hp_feld = _honeypot_field()
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["remember"].label = REMEMBER_LABEL
+        self.order_fields(["login", "event_code", "remember"])
+
     def _clean_without_password(self, email, phone):
-        data = {HONEYPOT_FIELD: self.data.get(HONEYPOT_FIELD, "")}
+        data = {name: self.data.get(name, "") for name in (HONEYPOT_FIELD, "event_code", "remember")}
         if email:
             data["email"] = email
         if phone:

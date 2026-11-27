@@ -167,10 +167,14 @@ ALLAUTH_TRUSTED_PROXY_COUNT = 1
 ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
 ACCOUNT_RATE_LIMITS = {
     "request_login_code": "20/m/ip,3/10m/key",
-    "auto_signup": "3/h/ip",
+    "auto_signup": "20/h/ip",
+    "event_code": "30/h/ip",
 }
-SIGNUP_MAX_UNCONFIRMED_PER_HOUR = 5
-SIGNUP_MAX_UNCONFIRMED_PER_DAY = 15
+# Großzügig genug für eine Einladungsrunde, begrenzt Schäden, falls ein
+# Veranstaltungscode in falsche Hände gerät.
+SIGNUP_MAX_UNCONFIRMED_PER_HOUR = 30
+SIGNUP_MAX_UNCONFIRMED_PER_DAY = 60
+REMEMBER_LOGIN_SECONDS = 60 * 60 * 24 * 30
 # Wird auf der Login-Seite ein Anmeldecode für eine E-Mail-Adresse ohne Konto
 # angefordert, legt dieses Formular das Konto sofort mit an, statt nur eine
 # separate Registrierungs-Mail zu verschicken. Ein einziger Code registriert,

@@ -19,7 +19,7 @@ def _signup_via_login_code(request, *args, **kwargs):
     Bestätigungslink würde wieder zwei getrennte Schritte (Link bestätigen,
     danach erneut Code anfordern) einführen, statt in einem Schritt
     anzulegen, zu bestätigen und einzuloggen."""
-    messages.info(request, "Diese Seite ist passwortlos: Gib einfach deine E-Mail-Adresse ein - ein neues Konto wird automatisch angelegt.")
+    messages.info(request, "Diese Seite ist passwortlos: Gib deine E-Mail-Adresse ein, beim ersten Mal zusammen mit deinem Veranstaltungscode.")
     return redirect("account_login")
 
 

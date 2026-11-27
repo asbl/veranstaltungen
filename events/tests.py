@@ -2688,12 +2688,23 @@ class ListAnchorRedirectTests(TestCase):
         self.assert_redirects_to_anchor(response, f"duty-{duty.pk}")
 
 
+EVENT_CODE = "einladung-123"
+
+
+def _event_with_code():
+    event = Event.objects.create(title="Mit Code")
+    event.set_access_password(EVENT_CODE)
+    event.save()
+    return event
+
+
 class RequestLoginCodeOrSignupFormTests(TestCase):
     """Auto-Signup beim Anfordern eines Anmeldecodes für eine unbekannte
     E-Mail-Adresse (siehe events/account_forms.py)."""
 
     def setUp(self):
         cache.clear()
+        _event_with_code()
 
     def _build_request(self):
         request = RequestFactory().post("/accounts/login/code/")
@@ -2703,7 +2714,7 @@ class RequestLoginCodeOrSignupFormTests(TestCase):
 
     def test_unknown_email_creates_exactly_one_unverified_account(self):
         with allauth_context.request_context(self._build_request()):
-            form = RequestLoginCodeOrSignupForm(data={"email": "neu@example.com"})
+            form = RequestLoginCodeOrSignupForm(data={"event_code": EVENT_CODE, "email": "neu@example.com"})
             self.assertTrue(form.is_valid())
 
         users = User.objects.filter(email="neu@example.com")
@@ -2716,7 +2727,7 @@ class RequestLoginCodeOrSignupFormTests(TestCase):
         EmailAddress.objects.create(user=existing, email="bekannt@example.com", verified=True, primary=True)
 
         with allauth_context.request_context(self._build_request()):
-            form = RequestLoginCodeOrSignupForm(data={"email": "bekannt@example.com"})
+            form = RequestLoginCodeOrSignupForm(data={"event_code": EVENT_CODE, "email": "bekannt@example.com"})
             self.assertTrue(form.is_valid())
             self.assertEqual(form._user.pk, existing.pk)
 
@@ -2745,9 +2756,13 @@ class LoginCodeViewIntegrationTests(TestCase):
     """End-to-End über die echten allauth-Views/-URLs statt direkt über die
     Form, damit auch Middleware/URL-Verdrahtung mitgetestet ist."""
 
+    def setUp(self):
+        cache.clear()
+        _event_with_code()
+
     def test_request_login_code_for_unknown_email_signs_up_and_sends_code(self):
         client = Client(SERVER_NAME="localhost")
-        response = client.post("/accounts/login/code/", {"email": "viaview@example.com"})
+        response = client.post("/accounts/login/code/", {"event_code": EVENT_CODE, "email": "viaview@example.com"})
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(User.objects.filter(email="viaview@example.com").count(), 1)
@@ -2756,15 +2771,15 @@ class LoginCodeViewIntegrationTests(TestCase):
 
     def test_main_login_form_signs_up_unknown_email_too(self):
         client = Client(SERVER_NAME="localhost")
-        response = client.post("/accounts/login/", {"login": "hauptlogin@example.com"})
+        response = client.post("/accounts/login/", {"event_code": EVENT_CODE, "login": "hauptlogin@example.com"})
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(User.objects.filter(email="hauptlogin@example.com").count(), 1)
 
     def test_repeated_requests_for_same_new_email_reuse_one_account(self):
         client = Client(SERVER_NAME="localhost")
-        client.post("/accounts/login/code/", {"email": "doppelt@example.com"})
-        client.post("/accounts/login/code/", {"email": "doppelt@example.com"})
+        client.post("/accounts/login/code/", {"event_code": EVENT_CODE, "email": "doppelt@example.com"})
+        client.post("/accounts/login/code/", {"event_code": EVENT_CODE, "email": "doppelt@example.com"})
 
         self.assertEqual(User.objects.filter(email="doppelt@example.com").count(), 1)
 
@@ -3740,10 +3755,11 @@ class FeedbackUrlTests(TestCase):
 class SignupAbuseProtectionTests(TestCase):
     def setUp(self):
         cache.clear()
+        _event_with_code()
         mail.outbox = []
 
     def request_code(self, email, ip="203.0.113.1", **extra):
-        return Client().post("/accounts/login/code/", {"email": email, **extra}, HTTP_X_FORWARDED_FOR=ip)
+        return Client().post("/accounts/login/code/", {"email": email, "event_code": EVENT_CODE, **extra}, HTTP_X_FORWARDED_FOR=ip)
 
     def test_honeypot_blocks_account_and_mail_on_both_forms(self):
         self.request_code("bot@example.com", hp_feld="x")
@@ -3755,6 +3771,7 @@ class SignupAbuseProtectionTests(TestCase):
         for url in ("/accounts/login/", "/accounts/login/code/"):
             self.assertContains(Client().get(url), 'class="hp-feld"')
 
+    @override_settings(ACCOUNT_RATE_LIMITS={"auto_signup": "3/h/ip"})
     def test_new_accounts_are_limited_per_client_ip(self):
         for number in range(5):
             self.request_code(f"ip{number}@example.com")
@@ -3762,6 +3779,7 @@ class SignupAbuseProtectionTests(TestCase):
         self.request_code("andere@example.com", ip="203.0.113.2")
         self.assertEqual(len(mail.outbox), 4)
 
+    @override_settings(SIGNUP_MAX_UNCONFIRMED_PER_HOUR=5)
     def test_new_accounts_are_limited_in_total(self):
         for number in range(8):
             self.request_code(f"all{number}@example.com", ip=f"198.51.100.{number}")
@@ -3774,3 +3792,72 @@ class SignupAbuseProtectionTests(TestCase):
         with self.settings(SIGNUP_MAX_UNCONFIRMED_PER_HOUR=0):
             self.request_code("alt@example.com")
         self.assertEqual(len(mail.outbox), 1)
+
+
+class InvitationLoginTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.event = _event_with_code()
+        mail.outbox = []
+
+    def request_code(self, client, email, **extra):
+        return client.post("/accounts/login/code/", {"email": email, **extra})
+
+    def login(self, client, email, **extra):
+        self.request_code(client, email, **extra)
+        code = re.search(r"\b[A-Z0-9]{3,4}-[A-Z0-9]{3,4}\b", mail.outbox[-1].body).group()
+        return client.post("/accounts/login/code/confirm/", {"code": code})
+
+    def member(self, email, **fields):
+        user = User.objects.create_user(username=email.split("@")[0], email=email, **fields)
+        EmailAddress.objects.create(user=user, email=email, verified=True, primary=True)
+        return user
+
+    def test_without_event_code_no_account_and_no_mail(self):
+        response = self.request_code(Client(), "fremd@example.com")
+        self.assertEqual(response.status_code, 302)
+        response = Client().post("/accounts/login/", {"login": "fremd2@example.com"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(User.objects.filter(email__startswith="fremd").exists())
+
+    def test_wrong_event_code_is_rejected(self):
+        response = self.request_code(Client(), "falsch@example.com", event_code="geraten")
+        self.assertContains(response, "Veranstaltungscode ist falsch")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_code_entered_on_event_page_is_enough(self):
+        client = Client()
+        client.post(f"/{self.event.pk}/", {"access_password": EVENT_CODE})
+        self.request_code(client, "seite@example.com")
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_existing_account_without_event_needs_a_code(self):
+        self.member("ohne@example.com")
+        self.request_code(Client(), "ohne@example.com")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_admin_and_participant_need_no_code(self):
+        self.member("admin@example.com", is_staff=True)
+        participant = self.member("dabei@example.com")
+        Attendance.objects.create(event=self.event, user=participant)
+        self.request_code(Client(), "admin@example.com")
+        self.request_code(Client(), "dabei@example.com")
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_login_stays_30_days_only_when_chosen(self):
+        for path, field, remember in (("/accounts/login/code/", "email", True), ("/accounts/login/", "login", True),
+                                      ("/accounts/login/code/", "email", False)):
+            cache.clear()
+            client = Client()
+            email = f"{field}{int(remember)}@example.com"
+            data = {field: email, "event_code": EVENT_CODE}
+            if remember:
+                data["remember"] = "on"
+            client.post(path, data)
+            code = re.search(r"\b[A-Z0-9]{3,4}-[A-Z0-9]{3,4}\b", mail.outbox[-1].body).group()
+            client.post("/accounts/login/code/confirm/", {"code": code})
+            self.assertIn("_auth_user_id", client.session)
+            self.assertEqual(client.session.get_expire_at_browser_close(), not remember)
+            if remember:
+                self.assertEqual(client.session.get_expiry_age(), 60 * 60 * 24 * 30)
