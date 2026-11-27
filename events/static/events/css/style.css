@@ -2751,3 +2751,6 @@ a.planning-status-link:hover .pill, a.planning-status-link:focus-visible .pill {
     margin-top: 0;
   }
 }
+
+/* Honeypot gegen Formular-Bots (events/account_forms.py) */
+p:has(> .hp-feld) { position: absolute; left: -10000px; }

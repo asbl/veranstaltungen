@@ -2692,6 +2692,9 @@ class RequestLoginCodeOrSignupFormTests(TestCase):
     """Auto-Signup beim Anfordern eines Anmeldecodes für eine unbekannte
     E-Mail-Adresse (siehe events/account_forms.py)."""
 
+    def setUp(self):
+        cache.clear()
+
     def _build_request(self):
         request = RequestFactory().post("/accounts/login/code/")
         SessionMiddleware(lambda r: None).process_request(request)
@@ -3732,3 +3735,42 @@ class FeedbackUrlTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.event.refresh_from_db()
         self.assertEqual(self.event.feedback_url, "")
+
+
+class SignupAbuseProtectionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        mail.outbox = []
+
+    def request_code(self, email, ip="203.0.113.1", **extra):
+        return Client().post("/accounts/login/code/", {"email": email, **extra}, HTTP_X_FORWARDED_FOR=ip)
+
+    def test_honeypot_blocks_account_and_mail_on_both_forms(self):
+        self.request_code("bot@example.com", hp_feld="x")
+        Client().post("/accounts/login/", {"login": "bot2@example.com", "hp_feld": "x"})
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(User.objects.filter(email__startswith="bot").exists())
+
+    def test_honeypot_is_rendered_hidden(self):
+        for url in ("/accounts/login/", "/accounts/login/code/"):
+            self.assertContains(Client().get(url), 'class="hp-feld"')
+
+    def test_new_accounts_are_limited_per_client_ip(self):
+        for number in range(5):
+            self.request_code(f"ip{number}@example.com")
+        self.assertEqual(len(mail.outbox), 3)
+        self.request_code("andere@example.com", ip="203.0.113.2")
+        self.assertEqual(len(mail.outbox), 4)
+
+    def test_new_accounts_are_limited_in_total(self):
+        for number in range(8):
+            self.request_code(f"all{number}@example.com", ip=f"198.51.100.{number}")
+        self.assertEqual(len(mail.outbox), 5)
+        self.assertEqual(User.objects.filter(email__startswith="all").count(), 5)
+
+    def test_existing_account_can_still_log_in_when_signups_are_capped(self):
+        user = User.objects.create_user(username="alt", email="alt@example.com")
+        EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
+        with self.settings(SIGNUP_MAX_UNCONFIRMED_PER_HOUR=0):
+            self.request_code("alt@example.com")
+        self.assertEqual(len(mail.outbox), 1)

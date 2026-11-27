@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from allauth.account.adapter import get_adapter
@@ -5,11 +6,62 @@ from allauth.account.forms import LoginForm, RequestLoginCodeForm
 from allauth.account.internal.flows.login_by_code import LoginCodeVerificationProcess
 from allauth.account.models import EmailAddress
 from allauth.account.utils import filter_users_by_email, setup_user_email
-from allauth.core import context
+from allauth.core import context, ratelimit
+from django import forms
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from .models import is_known_person
+
+logger = logging.getLogger(__name__)
+
+# Unsichtbares Feld gegen Formular-Bots (per CSS in static/events/css/style.css versteckt).
+# Menschen lassen es leer.
+HONEYPOT_FIELD = "hp_feld"
+
+SIGNUP_BLOCKED_MESSAGE = (
+    "Gerade kann kein neues Konto angelegt werden. Bitte versuche es später "
+    "noch einmal oder wende dich an das Orga-Team."
+)
+
+
+def _honeypot_field():
+    return forms.CharField(
+        label="Bitte leer lassen",
+        required=False,
+        widget=forms.TextInput(attrs={"class": "hp-feld", "tabindex": "-1", "autocomplete": "off"}),
+    )
+
+
+def _reject_bots(data):
+    if data.get(HONEYPOT_FIELD):
+        logger.info("Anmeldeformular: Bot am Honeypot abgewiesen")
+        raise forms.ValidationError(SIGNUP_BLOCKED_MESSAGE)
+
+
+def _unconfirmed_signups_since(delta):
+    return (
+        get_user_model()
+        .objects.filter(date_joined__gte=timezone.now() - delta, is_staff=False)
+        .exclude(pk__in=EmailAddress.objects.filter(verified=True).values("user_id"))
+        .count()
+    )
+
+
+def _check_signup_limits(request):
+    """Jedes neue Konto bedeutet eine Mail an eine beliebige, ungeprüfte
+    Adresse. Deshalb begrenzt: je IP (ACCOUNT_RATE_LIMITS["auto_signup"]) und
+    insgesamt über die noch unbestätigten Konten (auch gegen verteilte Bots).
+    Bestätigte Konten zählen nicht mit."""
+    if not ratelimit.consume(request, action="auto_signup"):
+        raise forms.ValidationError(SIGNUP_BLOCKED_MESSAGE)
+    if (
+        _unconfirmed_signups_since(timedelta(hours=1)) >= settings.SIGNUP_MAX_UNCONFIRMED_PER_HOUR
+        or _unconfirmed_signups_since(timedelta(days=1)) >= settings.SIGNUP_MAX_UNCONFIRMED_PER_DAY
+    ):
+        logger.warning("Anmeldeformular: Obergrenze unbestätigter Neukonten erreicht, keine Mail verschickt")
+        raise forms.ValidationError(SIGNUP_BLOCKED_MESSAGE)
 
 
 class _AutoSignupData:
@@ -29,9 +81,13 @@ class RequestLoginCodeOrSignupForm(RequestLoginCodeForm):
     dann noch einmal Code anfordern".
     """
 
+    hp_feld = _honeypot_field()
+
     def clean_email(self):
+        _reject_bots(self.data)
         email = super().clean_email()
         if email and not self._user:
+            _check_signup_limits(context.request)
             self._user = self._get_or_create_user(email)
         return email
 
@@ -97,13 +153,15 @@ class LoginOrSignupForm(LoginForm):
     E-Mail-Adressen direkt registriert statt in die alte Sackgasse zu laufen.
     """
 
+    hp_feld = _honeypot_field()
+
     def _clean_without_password(self, email, phone):
-        data = {}
+        data = {HONEYPOT_FIELD: self.data.get(HONEYPOT_FIELD, "")}
         if email:
             data["email"] = email
         if phone:
             data["phone"] = phone
-        if not data:
+        if not (email or phone):
             self.add_error("login", get_adapter().validation_error("invalid_login"))
         else:
             form = RequestLoginCodeOrSignupForm(data)

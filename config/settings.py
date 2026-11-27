@@ -159,6 +159,18 @@ ACCOUNT_UNIQUE_EMAIL = True
 # anfordern zu müssen. Auf einem anderen Gerät/Browser funktioniert der
 # bisherige Ablauf (E-Mail erneut eingeben -> Code) unverändert als Fallback.
 ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True
+
+# Schutz vor Missbrauch des Mailversands (siehe events/account_forms.py).
+# Genau ein Reverse-Proxy (nginx) setzt X-Forwarded-For; ohne diese Angabe
+# teilen sich alle Besucher die IP des Docker-Gateways und damit ein Limit.
+ALLAUTH_TRUSTED_PROXY_COUNT = 1
+ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
+ACCOUNT_RATE_LIMITS = {
+    "request_login_code": "20/m/ip,3/10m/key",
+    "auto_signup": "3/h/ip",
+}
+SIGNUP_MAX_UNCONFIRMED_PER_HOUR = 5
+SIGNUP_MAX_UNCONFIRMED_PER_DAY = 15
 # Wird auf der Login-Seite ein Anmeldecode für eine E-Mail-Adresse ohne Konto
 # angefordert, legt dieses Formular das Konto sofort mit an, statt nur eine
 # separate Registrierungs-Mail zu verschicken. Ein einziger Code registriert,
