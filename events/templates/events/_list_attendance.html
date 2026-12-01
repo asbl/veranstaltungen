@@ -22,12 +22,12 @@
                         </summary>
                         <ul class="sublist">
                             {% for entry in day.member_entries %}
-                                <li>{% if entry.user %}{% user_link entry.user event entry.name %}{% else %}{{ entry.name }}{% endif %} <span class="muted">(Mitglied)</span>{% if entry.comment %}<span class="muted"> – {{ entry.comment }}</span>{% endif %}</li>
+                                <li>{% if entry.user %}{% user_link entry.user event entry.name %}{% else %}{% if entry.surprise %}<i class="fa-solid fa-gift" aria-hidden="true"></i> {% endif %}{{ entry.name }}{% if entry.surprise and entry.name == "Begleitung" %} eines Überraschungsgasts{% endif %}{% endif %} <span class="muted">(Mitglied)</span>{% if entry.comment %}<span class="muted"> – {{ entry.comment }}</span>{% endif %}</li>
                             {% endfor %}
                             {% for entry in day.guest_entries %}
                                 <li>
-                                    {% if entry.user %}{% user_link entry.user event entry.name %}{% else %}{{ entry.name }}{% endif %}
-                                    <span class="muted small">(Nichtmitglied{% if entry.via %}, über {{ entry.via }}{% endif %})</span>
+                                    {% if entry.user %}{% user_link entry.user event entry.name %}{% else %}{% if entry.surprise %}<i class="fa-solid fa-gift" aria-hidden="true"></i> {% endif %}{{ entry.name }}{% if entry.surprise and entry.name == "Begleitung" %} eines Überraschungsgasts{% endif %}{% endif %}
+                                    <span class="muted small">(Nichtmitglied{% if entry.via and not entry.surprise %}, über {{ entry.via }}{% endif %})</span>
                                     {% if entry.comment %}<span class="muted"> – {{ entry.comment }}</span>{% endif %}
                                 </li>
                             {% empty %}
@@ -94,23 +94,27 @@
                     {% for a in event.attendances.all %}
                         <li id="attendance-{{ a.pk }}" data-name="{{ a.display_name|lower }}" data-role="{{ a.role }}"
                             data-days="{% for d in a.days.all %}{{ d.pk }} {% endfor %}">
-                            {% user_link a.user event a.display_name %} — {{ a.get_role_display }}
+                            {% if a.is_surprise %}<i class="fa-solid fa-gift" aria-hidden="true"></i> {{ a.display_name }}{% else %}{% user_link a.user event a.display_name %}{% endif %} — {{ a.get_role_display }}
                             <span class="muted">({% for d in a.days.all %}{{ d.display_label }}{% if not forloop.last %}, {% endif %}{% endfor %})</span>
-                            {% if a.role == "guest" and a.invited_by %}
+                            {% if a.role == "guest" and a.invited_by and not a.is_surprise %}
                                 <span class="muted">eingeladen durch {{ a.invited_by }}</span>
                             {% endif %}
+                            {% if a.is_surprise and a.user != user %}
+                            <a class="btn link" href="{% url 'events:surprise_guest_reveal' a.pk %}"><i class="fa-solid fa-eye"></i>(Orga:) Namen anzeigen…</a>
+                            {% else %}
                             <a class="btn link" href="{% url 'events:attendance_edit' a.pk %}"><i class="fa-solid fa-pen"></i>(Orga:) Bearbeiten</a>
+                            {% endif %}
                             <form class="inline" method="post" action="{% url 'events:attendance_cancel' a.pk %}" onsubmit="return confirm('Achtung: Diese Anmeldung, alle dazu eingetragenen Personen und zugehörige Zusagen werden entfernt. Fortfahren?');">
                                 {% csrf_token %}
                                 <button type="submit" class="btn link"><i class="fa-solid fa-rotate-left"></i>{% if a.user == user %}zurückziehen{% else %}(Orga:) Löschen{% endif %}</button>
                             </form>
-                            {% if a.comment %}<p class="muted">{{ a.comment }}</p>{% endif %}
+                            {% if a.comment and not a.is_surprise %}<p class="muted">{{ a.comment }}</p>{% endif %}
                             {% if a.brought_people.count %}
                                 <ul class="sublist">
                                     {% for p in a.brought_people.all %}
                                         <li>
-                                            {{ p.name }} ({{ p.get_role_display }}) — {% for d in p.days.all %}{{ d.display_label }}{% if not forloop.last %}, {% endif %}{% endfor %}
-                                            <form class="inline" method="post" action="{% url 'events:brought_person_cancel' p.pk %}" onsubmit="return confirm('Mitgebrachte Person „{{ p.name|escapejs }}“ wirklich entfernen?');">
+                                            {{ p.public_name }} ({{ p.get_role_display }}) — {% for d in p.days.all %}{{ d.display_label }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                            <form class="inline" method="post" action="{% url 'events:brought_person_cancel' p.pk %}" onsubmit="return confirm('Mitgebrachte Person „{{ p.public_name|escapejs }}“ wirklich entfernen?');">
                                                 {% csrf_token %}
                                                 <button type="submit" class="btn link"><i class="fa-solid fa-rotate-left"></i>{% if a.user == user %}entfernen{% else %}(Orga:) Löschen{% endif %}</button>
                                             </form>

@@ -20,7 +20,7 @@
         <div class="attendee-row main-row">
             <div class="field name-field">
                 <span class="field-label">Angemeldete Person</span>
-                <strong>{% if attendance %}{{ attendance.display_name }}{% else %}{{ user|display_name }}{% endif %}</strong>
+                <strong>{% if attendance %}{% if editing_other %}{{ attendance.display_name }}{% else %}{{ user|display_name }}{% endif %}{% else %}{{ user|display_name }}{% endif %}</strong>
             </div>
             <div class="field status-field">
                 <span class="field-label">Status {% include "events/_required_badge.html" with field=form.role %}</span>
@@ -43,6 +43,24 @@
                 {{ form.comment.errors }}
             </div>
         </div>
+
+        {% if form.is_surprise %}
+        <div class="surprise-guest-fields">
+            <p class="form-row">
+                {{ form.is_surprise }}
+                <label for="{{ form.is_surprise.id_for_label }}"><i class="fa-solid fa-gift" aria-hidden="true"></i> {{ form.is_surprise.label }}</label>
+            </p>
+            {{ form.is_surprise.errors }}
+            <div id="surprise-guest-details">
+                <p class="form-row">
+                    <label for="{{ form.surprise_name.id_for_label }}">{{ form.surprise_name.label }} <span class="required-badge">Pflichtfeld</span></label>
+                    {{ form.surprise_name }}
+                </p>
+                {{ form.surprise_name.errors }}
+                <p class="muted small">In der Anwesenheitsliste und bei deinen Zusagen (Mitbringliste, Spiele, Dienste, Workshops) steht nur „Überraschungsgast“. Auch Kommentar, Einladende und die Namen deiner Begleitung bleiben verborgen. Die Orga kann deinen Namen nur ausdrücklich anzeigen lassen; das wird protokolliert. Ideen, Fragen, Kommentare, Planungseinträge und Absagen erscheinen weiterhin unter deinem Anzeigenamen. Achte auch bei frei eingegebenen Texten darauf, dich nicht zu verraten.</p>
+            </div>
+        </div>
+        {% endif %}
 
         <h2 class="section-heading">Zusätzlich angemeldete Personen</h2>
         <p class="muted">Optional: jedes weitere Familienmitglied und jeden Gast in einer eigenen Zeile eintragen. Für jede zusätzliche Person sind Name, Status und mindestens ein Anwesenheitstag erforderlich.</p>
@@ -119,6 +137,15 @@
 
             roleInputs.forEach((input) => input.addEventListener("change", updateInvitedByVisibility));
             updateInvitedByVisibility();
+        })();
+
+        (function () {
+            const checkbox = document.getElementById("id_is_surprise");
+            if (!checkbox) return;
+            const details = document.getElementById("surprise-guest-details");
+            const update = () => { details.hidden = !checkbox.checked; };
+            checkbox.addEventListener("change", update);
+            update();
         })();
 
         (function () {

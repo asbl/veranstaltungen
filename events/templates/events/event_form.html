@@ -19,7 +19,7 @@
             {{ form.access_password }}
             <span class="muted small">{{ form.access_password.help_text }}</span>
         </p>
-        <details class="form-more-options"{% if event and event.planning_enabled or event and event.auto_readonly %} open{% endif %}>
+        <details class="form-more-options"{% if event and event.planning_enabled or event and event.auto_readonly or event and event.allow_surprise_guests %} open{% endif %}>
             <summary>Weitere Optionen</summary>
             {{ form.planning_enabled.errors }}
             <p class="form-row">
@@ -38,6 +38,12 @@
                 {{ form.auto_readonly }}
                 <label for="{{ form.auto_readonly.id_for_label }}">{{ form.auto_readonly.label }} {% include "events/_required_badge.html" with field=form.auto_readonly %}</label>
                 <span class="muted small">{{ form.auto_readonly.help_text }}</span>
+            </p>
+            {{ form.allow_surprise_guests.errors }}
+            <p class="form-row">
+                {{ form.allow_surprise_guests }}
+                <label for="{{ form.allow_surprise_guests.id_for_label }}">{{ form.allow_surprise_guests.label }}</label>
+                <span class="muted small">{{ form.allow_surprise_guests.help_text }}</span>
             </p>
             {{ form.feedback_url.errors }}
             <p class="form-row">

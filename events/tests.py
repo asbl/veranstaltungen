@@ -180,6 +180,7 @@ class UserProfilePopupTests(SimpleTestCase):
     def test_event_profile_collects_potluck_games_and_duties(self):
         user_id = 7
         event = SimpleNamespace(
+            surprise_user_ids=set(),
             potluck_items=self.RelatedList(
                 [
                     SimpleNamespace(

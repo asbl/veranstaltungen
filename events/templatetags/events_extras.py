@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
-from ..models import get_display_name
+from ..models import SURPRISE_GUEST_LABEL, get_display_name
 
 register = template.Library()
 
@@ -52,6 +52,23 @@ def user_link(user, event, label=None):
         "event": event,
         "label": label or get_display_name(user),
     }
+
+
+@register.filter
+def commitment_name(user, event):
+    """Wie display_name, verbirgt aber Überraschungsgäste der Veranstaltung."""
+    return event.commitment_name(user)
+
+
+@register.inclusion_tag("events/_user_link.html")
+def commitment_link(user, event, hidden=None):
+    """Wie user_link für Zusagen: bei Überraschungsgästen ohne Namen und ohne
+    Konto-ID. ``hidden`` übersteuert, ob die Person verborgen wird."""
+    if hidden is None:
+        hidden = user.pk in event.surprise_user_ids
+    if hidden:
+        return {"user": None, "label": SURPRISE_GUEST_LABEL}
+    return {"user": user, "event": event, "label": get_display_name(user)}
 
 
 @register.filter

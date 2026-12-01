@@ -81,8 +81,8 @@ class EventAdmin(admin.ModelAdmin):
 
 @admin.register(Attendance)
 class AttendanceAdmin(admin.ModelAdmin):
-    list_display = ("event", "user", "name", "role")
-    list_filter = ("event", "role")
+    list_display = ("event", "display_name", "role", "is_surprise")
+    list_filter = ("event", "role", "is_surprise")
     inlines = [BroughtPersonInline]
 
 
@@ -94,7 +94,7 @@ class PotluckItemAdmin(admin.ModelAdmin):
 
 @admin.register(PotluckClaim)
 class PotluckClaimAdmin(admin.ModelAdmin):
-    list_display = ("item", "user", "name", "quantity", "entered_by")
+    list_display = ("item", "person_label", "quantity", "entered_by")
 
 
 @admin.register(Idea)

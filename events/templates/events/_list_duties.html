@@ -36,7 +36,7 @@
                             <ul class="sublist">
                                 {% for signup in duty_slot.springer_signups %}
                                     <li>
-                                        {% user_link signup.user event %}
+                                        {% commitment_link signup.user event %}
                                         {% if not signup.user_is_attending and not event.planning_enabled %}
                                             <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet">⚠️ nicht angemeldet</span>
                                         {% endif %}

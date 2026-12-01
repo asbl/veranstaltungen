@@ -48,7 +48,7 @@
                 <p class="game-fullscreen-feedback" role="status"></p>
                 <div class="games-list" role="list" aria-label="Spiele-Mitbringliste">
                         {% for game in event.games.all %}
-                            <div class="games-list-item" role="listitem" id="game-{{ game.pk }}" data-name="{{ game.name|lower }}" data-owner="{% for claim in game.active_bring_claims %}{{ claim.user|display_name|lower }} {% endfor %}"
+                            <div class="games-list-item" role="listitem" id="game-{{ game.pk }}" data-name="{{ game.name|lower }}" data-owner="{% for claim in game.active_bring_claims %}{{ claim.user|commitment_name:event|lower }} {% endfor %}"
                                 data-interest="{{ game.interested_users.count|unlocalize }}"
                                 data-missing-bringer="{{ game.needs_bringer|yesno:'true,false' }}"
                                 data-missing-explainer="{% if game.active_explain_claims %}false{% else %}true{% endif %}"
@@ -78,7 +78,7 @@
                                           {% endif %}
                                         </span>
                                         {% if game.active_bring_claims %}
-                                          <small class="game-summary-bringers"><em>{% for claim in game.active_bring_claims %}{{ claim.user|display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</em></small>
+                                          <small class="game-summary-bringers"><em>{% for claim in game.active_bring_claims %}{{ claim.user|commitment_name:event }}{% if not forloop.last %}, {% endif %}{% endfor %}</em></small>
                                         {% endif %}
                                       </span>
                                       <span class="game-summary-status">
@@ -113,7 +113,7 @@
                                         <div class="claims-line game-bring-claims muted">
                                             {% for claim in game.bring_claims.all %}
                                                 <div class="claim-entry game-bring-claim">
-                                                    <div>{% user_link claim.user event %}{% if not claim.user_is_attending %} <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet">⚠️ nicht angemeldet</span>{% endif %}</div>
+                                                    <div>{% commitment_link claim.user event %}{% if not claim.user_is_attending %} <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet">⚠️ nicht angemeldet</span>{% endif %}</div>
                                                     {% if claim.user == user and may_write or user.is_superuser %}
                                                         <form class="game-bring-claim-action" method="post" action="{% url 'events:game_bring_claim_cancel' claim.pk %}">
                                                             {% csrf_token %}
@@ -146,7 +146,7 @@
                                         </summary>
                                         <ul class="sublist">
                                             {% for interest in game.interested_users.all %}
-                                                <li>{% user_link interest.user event %}</li>
+                                                <li>{% commitment_link interest.user event %}</li>
                                             {% empty %}
                                                 <li class="muted">Noch niemand.</li>
                                             {% endfor %}
@@ -167,7 +167,7 @@
                                       </div>
                                       {% if game.bgg_id %}<div class="game-detail-section game-bgg-expanded"><strong>BGG-Informationen</strong>{% include "events/_game_bgg_details.html" with expanded=True %}</div>{% endif %}
                                       <div class="game-detail-section">
-                                    <span class="muted small">(eingetragen von {{ game.created_by|display_name }})</span>
+                                    <span class="muted small">(eingetragen von {{ game.created_by|commitment_name:event }})</span>
                                     {% if game.expansions %}
                                         <div class="game-expansions">
                                           <strong>Erweiterungen</strong>

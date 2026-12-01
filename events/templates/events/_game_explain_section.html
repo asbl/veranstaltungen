@@ -3,7 +3,7 @@
                                         <div class="claims-line game-bring-claims muted">
                                             {% for claim in game.explain_claims.all %}
                                                 <div class="claim-entry game-bring-claim">
-                                                    <div>{% user_link claim.user event %}{% if not claim.user_is_attending %} <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet">⚠️ nicht angemeldet</span>{% endif %}</div>
+                                                    <div>{% commitment_link claim.user event %}{% if not claim.user_is_attending %} <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet">⚠️ nicht angemeldet</span>{% endif %}</div>
                                                     {% if claim.user == user and may_write or user.is_superuser %}
                                                         <form class="game-bring-claim-action" method="post" action="{% url 'events:game_explain_claim_cancel' claim.pk %}">
                                                             {% csrf_token %}

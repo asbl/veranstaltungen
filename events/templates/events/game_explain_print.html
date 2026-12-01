@@ -94,7 +94,7 @@
                         {% with claims=game.explain_claims.all %}
                             {% if claims %}
                                 <ul class="badges">
-                                    {% for claim in claims %}<li class="badge badge-explainer">{{ claim.user|display_name }}{% if not claim.user_is_attending %} <span class="note">(nicht angemeldet)</span>{% endif %}</li>{% endfor %}
+                                    {% for claim in claims %}<li class="badge badge-explainer">{{ claim.user|commitment_name:event }}{% if not claim.user_is_attending %} <span class="note">(nicht angemeldet)</span>{% endif %}</li>{% endfor %}
                                 </ul>
                             {% endif %}
                         {% endwith %}

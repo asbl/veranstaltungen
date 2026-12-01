@@ -27,7 +27,7 @@
         </summary>
         <div class="duty-row-content">
             {% if duty.description %}<div class="muted prose">{{ duty.description|simple_markdown }}</div>{% endif %}
-            <span class="muted small">(angelegt von {{ duty.created_by|display_name }})</span>
+            <span class="muted small">(angelegt von {{ duty.created_by|commitment_name:event }})</span>
             {% if duty.created_by == user and may_write or can_manage %}
                 <a class="btn link" href="{% url 'events:duty_edit' duty.pk %}"><i class="fa-solid fa-pen"></i>{% if duty.created_by == user %}bearbeiten{% else %}(Orga:) Bearbeiten{% endif %}</a>
                 <form class="inline" method="post" action="{% url 'events:duty_delete' duty.pk %}"
@@ -39,7 +39,7 @@
             <ul class="sublist">
                 {% for signup in duty.regular_signups %}
                     <li>
-                        {% user_link signup.user event %}
+                        {% commitment_link signup.user event %}
                         {% if not signup.user_is_attending and not event.planning_enabled %}
                             <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet">⚠️ nicht angemeldet</span>
                         {% endif %}

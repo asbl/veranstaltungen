@@ -37,7 +37,7 @@
                     <ul class="sublist">
                         {% for signup in slot.signups.all %}
                             <li>
-                                {% user_link signup.user event %}
+                                {% commitment_link signup.user event %}
                                 {% if not signup.user_is_attending %}
                                     <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet">⚠️ nicht angemeldet</span>
                                 {% endif %}

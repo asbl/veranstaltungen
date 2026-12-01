@@ -36,6 +36,11 @@ urlpatterns = [
     path("<int:pk>/anzeigename/", views.set_display_name, name="set_display_name"),
     path("<int:pk>/anwesenheit/", views.attendance_rsvp, name="attendance_rsvp"),
     path("anwesenheit/<int:attendance_id>/bearbeiten/", views.attendance_edit, name="attendance_edit"),
+    path(
+        "anwesenheit/<int:attendance_id>/ueberraschungsgast/",
+        views.surprise_guest_reveal,
+        name="surprise_guest_reveal",
+    ),
     path("anwesenheit/<int:attendance_id>/absagen/", views.attendance_cancel, name="attendance_cancel"),
     path(
         "mitgebrachte-person/<int:brought_person_id>/entfernen/",

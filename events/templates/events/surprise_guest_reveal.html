@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Überraschungsgast – {{ event.title }}{% endblock %}
+{% block content %}
+    <h1>Überraschungsgast</h1>
+    <div class="card">
+        {% if revealed %}
+            <p>Name: <strong>{{ attendance.surprise_name }}</strong> ({{ attendance.get_role_display }})</p>
+            {% if attendance.role == "guest" and attendance.invited_by %}<p>Eingeladen durch: {{ attendance.invited_by }}</p>{% endif %}
+            {% if attendance.comment %}<p>Kommentar: {{ attendance.comment }}</p>{% endif %}
+            {% if attendance.brought_people.all %}
+                <p>Begleitung:</p>
+                <ul>{% for person in attendance.brought_people.all %}<li>{{ person.name }} ({{ person.get_role_display }})</li>{% endfor %}</ul>
+            {% endif %}
+            <p class="muted">Der Name wird nur jetzt angezeigt und bleibt in allen Listen verborgen. Bitte behalte ihn für dich.</p>
+        {% else %}
+            <p>Diese Person möchte eine Überraschung sein. Möchtest du ihren Namen wirklich sehen?</p>
+            <p class="muted">Die Anzeige wird im Orga-Protokoll vermerkt (ohne den Namen).</p>
+            <form method="post" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="btn"><i class="fa-solid fa-eye"></i>Ja, Namen anzeigen</button>
+            </form>
+        {% endif %}
+        <a class="btn secondary" href="{% url 'events:event_detail' event.pk %}#attendance-section">{% if revealed %}Zurück{% else %}Abbrechen{% endif %}</a>
+    </div>
+{% endblock %}

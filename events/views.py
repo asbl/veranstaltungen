@@ -109,7 +109,7 @@ def _log_orga_action(request, event, description):
     OrgaActionLog.objects.create(event=event, actor=request.user, description=description)
 
 
-def _cleanup_attendee_commitments(event, user):
+def _cleanup_attendee_commitments(event, user, surprise=False):
     """When someone stops attending, clear the commitments other people
     might be relying on (potluck items, games, duties, workshop slots) so
     nothing is silently left dangling right before the event."""
@@ -119,6 +119,13 @@ def _cleanup_attendee_commitments(event, user):
     removed += GameExplainClaim.objects.filter(game__event=event, user=user).delete()[0]
     removed += SlotSignup.objects.filter(slot__event=event, user=user).delete()[0]
     removed += DutySignup.objects.filter(duty__event=event, user=user).delete()[0]
+    if surprise:
+        # Mit der Anmeldung endet die Maskierung. Was sonst danach den Namen
+        # zeigen würde, verliert deshalb den Bezug zur Person - sonst könnte
+        # die Orga ihn durch Löschen der Anmeldung erfahren.
+        GameInterest.objects.filter(game__event=event, user=user).delete()
+        for model in (GameEntry, Duty, PotluckItem, Slot):
+            model.objects.filter(event=event, created_by=user).update(created_by=None)
     return removed
 
 
@@ -160,7 +167,7 @@ def _recent_event_changes(event, since, user=None):
     add(
         "Neue mitgebrachte Personen",
         (
-            f"{person.name} (über {person.attendance.display_name})"
+            f"{person.public_name} (über {person.attendance.display_name})"
             for person in others(BroughtPerson.objects.filter(attendance__event=event, created_at__gt=since), "attendance__user")
             .select_related("attendance__user__profile")
             .order_by("created_at")
@@ -227,7 +234,7 @@ def _recent_event_changes(event, since, user=None):
     add(
         "Neue Mitbring-Zusagen für Spiele",
         (
-            f"{get_display_name(claim.user)} bringt „{claim.game.name}“ mit"
+            f"{event.commitment_name(claim.user)} bringt „{claim.game.name}“ mit"
             for claim in others(GameBringClaim.objects.filter(game__event=event, created_at__gt=since), "user")
             .select_related("user__profile", "game")
             .order_by("created_at")
@@ -242,7 +249,7 @@ def _recent_event_changes(event, since, user=None):
         (
             f"{claim.person_label}: {claim.item.format_quantity(claim.quantity)} × {claim.item.title}"
             for claim in others(others(PotluckClaim.objects.filter(item__event=event, created_at__gt=since), "user"), "entered_by")
-            .select_related("user__profile", "item")
+            .select_related("user__profile", "item__event")
             .order_by("created_at")
         ),
     )
@@ -253,7 +260,7 @@ def _recent_event_changes(event, since, user=None):
     add(
         "Neue Workshop-Anmeldungen",
         (
-            f"{get_display_name(signup.user)} für „{signup.slot.title}“"
+            f"{event.commitment_name(signup.user)} für „{signup.slot.title}“"
             for signup in others(SlotSignup.objects.filter(slot__event=event, created_at__gt=since), "user")
             .select_related("user__profile", "slot")
             .order_by("created_at")
@@ -266,7 +273,7 @@ def _recent_event_changes(event, since, user=None):
     add(
         "Neue Dienst-Anmeldungen",
         (
-            f"{get_display_name(signup.user)} für „{signup.duty.title}“"
+            f"{event.commitment_name(signup.user)} für „{signup.duty.title}“"
             for signup in others(DutySignup.objects.filter(duty__event=event, created_at__gt=since), "user")
             .select_related("user__profile", "duty")
             .order_by("created_at")
@@ -482,6 +489,9 @@ def _event_user_profiles(event):
         for signup in duty.signups.all():
             profile_for(signup.user_id)["duties"].append(text + (" (Springer)" if getattr(signup, "is_reserve", False) else ""))
 
+    # Das Popup zu einem Kommentar darf die ungenannten Zusagen nicht zuordnen.
+    for user_id in event.surprise_user_ids:
+        profiles.pop(str(user_id), None)
     return profiles
 
 
@@ -752,21 +762,26 @@ def event_detail(request, pk):
         for a in event.attendances.all():
             if any(d.pk == day.pk for d in a.days.all()):
                 (members if a.role == "member" else guests).append(
-                    {
+                    # Kommentar und „eingeladen durch“ könnten die Person verraten.
+                    {"name": a.display_name, "user": None, "via": "", "comment": "", "surprise": True}
+                    if a.is_surprise
+                    else {
                         "name": a.display_name,
                         "user": a.user,
                         "via": a.invited_by if a.role == "guest" else "",
                         "comment": a.comment,
+                        "surprise": False,
                     }
                 )
             for p in a.brought_people.all():
                 if any(d.pk == day.pk for d in p.days.all()):
                     (members if p.role == "member" else guests).append(
                         {
-                            "name": p.name,
+                            "name": p.public_name,
                             "user": None,
                             "via": a.display_name if p.role == "guest" else "",
                             "comment": "",
+                            "surprise": a.is_surprise,
                         }
                     )
         day.member_entries = members
@@ -1006,8 +1021,8 @@ def day_attendance_export(request, day_id):
             [
                 _excel_safe_text(attendance.display_name),
                 _excel_safe_text(attendance.get_role_display()),
-                _excel_safe_text(attendance.invited_by),
-                _excel_safe_text(attendance.comment),
+                _excel_safe_text("" if attendance.is_surprise else attendance.invited_by),
+                _excel_safe_text("" if attendance.is_surprise else attendance.comment),
             ]
         )
     # Absichtlich über ALLE Anmeldungen der Veranstaltung, nicht nur die für
@@ -1019,10 +1034,10 @@ def day_attendance_export(request, day_id):
             if day in person.days.all():
                 sheet.append(
                     [
-                        _excel_safe_text(person.name),
+                        _excel_safe_text(person.public_name),
                         _excel_safe_text(person.get_role_display()),
                         _excel_safe_text(f"mitgebracht von {attendance.display_name}"),
-                        _excel_safe_text(attendance.comment),
+                        _excel_safe_text("" if attendance.is_surprise else attendance.comment),
                     ]
                 )
 
@@ -1092,8 +1107,12 @@ def attendance_edit(request, attendance_id):
     is_owner = attendance.user_id == request.user.pk
     if not is_owner and not event.can_manage(request.user):
         raise PermissionDenied
+    # Das Formular zeigt Kommentar und Begleitpersonen - bei Überraschungsgästen
+    # darf es deshalb nur die Person selbst öffnen.
+    if attendance.is_surprise and not is_owner:
+        raise PermissionDenied
     if request.method == "POST":
-        form = AttendanceForm(request.POST, instance=attendance, event=event)
+        form = AttendanceForm(request.POST, instance=attendance, event=event, editing_other=not is_owner)
         formset = BroughtPersonFormSet(request.POST, instance=attendance, form_kwargs={"event": event})
         form_valid = form.is_valid()
         formset_valid = formset.is_valid()
@@ -1115,13 +1134,38 @@ def attendance_edit(request, attendance_id):
             "Die Änderungen wurden nicht gespeichert. Bitte prüfe die markierten Angaben.",
         )
     else:
-        form = AttendanceForm(instance=attendance, event=event)
+        form = AttendanceForm(instance=attendance, event=event, editing_other=not is_owner)
         formset = BroughtPersonFormSet(instance=attendance, form_kwargs={"event": event})
     return render(
         request,
         "events/attendance_form.html",
         {"event": event, "form": form, "formset": formset, "attendance": attendance, "editing_other": not is_owner},
     )
+
+
+@login_required
+def surprise_guest_reveal(request, attendance_id):
+    """Zeigt der Orga nach ausdrücklicher Bestätigung einen Überraschungsgast.
+
+    GET fragt nur nach. Angezeigt wird einmalig in der Antwort auf das POST;
+    in Listen, Exporten und Druckansichten bleibt der Name verborgen. Das
+    Protokoll hält fest, wer nachgesehen hat, aber nicht den Namen."""
+    attendance = get_object_or_404(Attendance.objects.select_related("event", "user__profile"), pk=attendance_id)
+    event = attendance.event
+    if not event.can_manage(request.user):
+        raise PermissionDenied
+    if not attendance.is_surprise:
+        raise Http404
+    revealed = request.method == "POST"
+    if revealed:
+        _log_orga_action(request, event, f"Namen eines Überraschungsgasts angezeigt (Anmeldung {attendance.pk})")
+    response = render(
+        request,
+        "events/surprise_guest_reveal.html",
+        {"event": event, "attendance": attendance, "revealed": revealed},
+    )
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @login_required
@@ -1134,12 +1178,13 @@ def attendance_cancel(request, attendance_id):
         raise PermissionDenied
     event = attendance.event
     attendee = attendance.user
+    attendee_name = attendance.display_name if attendance.is_surprise else get_display_name(attendee)
     event_pk = event.pk
     with transaction.atomic():
         attendance.delete()
-        removed = _cleanup_attendee_commitments(event, attendee)
+        removed = _cleanup_attendee_commitments(event, attendee, attendance.is_surprise)
         if not is_owner:
-            _log_orga_action(request, event, f"Anmeldung von {get_display_name(attendee)} gelöscht")
+            _log_orga_action(request, event, f"Anmeldung von {attendee_name} gelöscht")
     if is_owner:
         messages.success(request, "Anmeldung zurückgezogen.")
     else:
@@ -1147,7 +1192,7 @@ def attendance_cancel(request, attendance_id):
     if removed:
         messages.info(
             request,
-            f"{removed} Zusage(n) von {get_display_name(attendee)} (Mitbringliste, Spiele, Dienste oder Workshops) "
+            f"{removed} Zusage(n) von {attendee_name} (Mitbringliste, Spiele, Dienste oder Workshops) "
             "wurden dadurch ebenfalls entfernt.",
         )
     return redirect("events:event_detail", pk=event_pk)
@@ -1164,12 +1209,12 @@ def brought_person_cancel(request, brought_person_id):
         raise PermissionDenied
     event = attendance.event
     event_pk = event.pk
-    name = person.name
+    name = person.public_name
     with transaction.atomic():
         person.delete()
         if not is_owner:
             _log_orga_action(
-                request, event, f"Mitgebrachte Person „{name}“ (von {get_display_name(attendance.user)}) gelöscht"
+                request, event, f"Mitgebrachte Person „{name}“ (von {event.commitment_name(attendance.user)}) gelöscht"
             )
     if is_owner:
         messages.success(request, "Mitgebrachte Person entfernt.")
@@ -1197,7 +1242,7 @@ def decline_create(request, pk):
                 if attendance:
                     if request.POST.get("delete_attendance"):
                         attendance.delete()
-                        removed = _cleanup_attendee_commitments(event, request.user)
+                        removed = _cleanup_attendee_commitments(event, request.user, attendance.is_surprise)
                     elif request.POST.get("delete_brought_people"):
                         attendance.brought_people.all().delete()
                 messages.success(request, "Absage gespeichert.")
@@ -1271,7 +1316,7 @@ def potluck_item_edit(request, item_id):
             if is_owner:
                 messages.success(request, "Eintrag aktualisiert.")
             else:
-                owner = get_display_name(item.created_by) if item.created_by else "unbekannt"
+                owner = item.event.commitment_name(item.created_by) if item.created_by else "unbekannt"
                 _log_orga_action(
                     request,
                     item.event,
@@ -1295,7 +1340,7 @@ def potluck_item_delete(request, item_id):
     event = item.event
     event_pk = item.event_id
     title = item.title
-    owner = get_display_name(item.created_by) if item.created_by else "unbekannt"
+    owner = item.event.commitment_name(item.created_by) if item.created_by else "unbekannt"
     item.delete()
     if is_owner:
         messages.success(request, "Eintrag gelöscht.")
@@ -1332,7 +1377,7 @@ def _potluck_people(event):
     """Personen, für die die Orga eine Mitbring-Zusage eintragen kann: die
     Angemeldeten; bei Veranstaltungen mit Vorab-Orga (ohne Anmeldeliste)
     zusätzlich alle, die die Veranstaltung schon besucht haben, und die Orga."""
-    users = {a.user for a in event.attendances.select_related("user__profile")}
+    users = {a.user for a in event.attendances.filter(is_surprise=False).select_related("user__profile")}
     if event.planning_enabled:
         users.update(v.user for v in event.visits.select_related("user__profile"))
         users.update(event.editors.select_related("profile"))
@@ -1371,7 +1416,7 @@ def potluck_claim_create_for_other(request, item_id):
     else:
         form = PotluckOrgaClaimForm(people=people)
     guest_names = sorted(
-        set(BroughtPerson.objects.filter(attendance__event=event).values_list("name", flat=True)),
+        set(BroughtPerson.objects.filter(attendance__event=event, attendance__is_surprise=False).values_list("name", flat=True)),
         key=str.lower,
     )
     return render(
@@ -1773,7 +1818,7 @@ def slot_signup_cancel(request, signup_id):
         messages.success(request, "Anmeldung zurückgezogen.")
     else:
         _log_orga_action(
-            request, event, f"Angebot/Workshop-Anmeldung von {get_display_name(signup_user)} für „{slot_title}“ gelöscht"
+            request, event, f"Angebot/Workshop-Anmeldung von {event.commitment_name(signup_user)} für „{slot_title}“ gelöscht"
         )
         messages.success(request, "Anmeldung als Orga gelöscht.")
     return redirect("events:event_detail", pk=event_pk)
@@ -2272,7 +2317,7 @@ def duty_signup_cancel(request, signup_id):
         messages.success(request, "Eintragung zurückgezogen.")
     else:
         _log_orga_action(
-            request, event, f"Dienst-Eintragung von {get_display_name(signup_user)} für „{duty_title}“ gelöscht"
+            request, event, f"Dienst-Eintragung von {event.commitment_name(signup_user)} für „{duty_title}“ gelöscht"
         )
         messages.success(request, "Eintragung als Orga gelöscht.")
     return redirect("events:event_detail", pk=event_pk)

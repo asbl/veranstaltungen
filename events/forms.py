@@ -62,7 +62,7 @@ class EventForm(forms.ModelForm):
 
     class Meta:
         model = Event
-        fields = ["title", "description", "location", "planning_enabled", "allow_known_persons_signup", "auto_readonly", "feedback_url"]
+        fields = ["title", "description", "location", "planning_enabled", "allow_known_persons_signup", "auto_readonly", "allow_surprise_guests", "feedback_url"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -192,18 +192,39 @@ class AttendanceForm(forms.ModelForm):
         # Attendance.name bleibt vorerst als Legacy-Feld erhalten, damit alte
         # Datensätze und Migrationen kompatibel bleiben, ist aber nicht mehr
         # parallel im Veranstaltungsformular editierbar.
-        fields = ["role", "days", "invited_by", "comment"]
+        fields = ["role", "days", "invited_by", "comment", "is_surprise", "surprise_name"]
         widgets = {
             "role": forms.RadioSelect(attrs={"class": "role-select"}),
             "invited_by": forms.TextInput(attrs={"placeholder": "Name des Mitglieds", "class": "invited-by-field"}),
             "comment": forms.TextInput(attrs={"placeholder": "z. B. Ich bin nur nachmittags da…"}),
         }
-        labels = {"invited_by": "Eingeladen durch", "comment": "Kommentar"}
+        labels = {
+            "invited_by": "Eingeladen durch",
+            "comment": "Kommentar",
+            "is_surprise": "Ich komme als Überraschungsgast",
+            "surprise_name": "Dein Name",
+        }
 
-    def __init__(self, *args, event=None, **kwargs):
+    def __init__(self, *args, event=None, editing_other=False, **kwargs):
         super().__init__(*args, **kwargs)
         if event is not None:
             self.fields["days"].queryset = event.days.all()
+        # Nur die Person selbst entscheidet über ihre Ankündigung. Besteht sie
+        # schon, bleibt das Feld auch nach Abschalten der Option bearbeitbar.
+        if editing_other or event is None or not (event.allow_surprise_guests or self.instance.is_surprise):
+            del self.fields["is_surprise"], self.fields["surprise_name"]
+        elif not self.instance.surprise_name:
+            self.initial["surprise_name"] = get_display_name(self.instance.user)
+
+    def clean(self):
+        cleaned = super().clean()
+        if "is_surprise" in self.fields:
+            if not cleaned.get("is_surprise"):
+                # Auch wenn das Feld im POST fehlt (Django behielte sonst den alten Wert).
+                cleaned["surprise_name"] = self.instance.surprise_name = ""
+            elif not cleaned.get("surprise_name") and "surprise_name" not in self.errors:
+                self.add_error("surprise_name", "Bitte gib auch als Überraschungsgast deinen Namen an.")
+        return cleaned
 
 
 class BroughtPersonForm(forms.ModelForm):

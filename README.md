@@ -57,10 +57,21 @@ und `SITE_DOMAIN=localhost` setzt.
 - Ohne hochgeladenes Logo wird ein neutraler Platzhalter
   (`events/static/events/img/logo.svg`) angezeigt.
 
+## Überraschungsgäste
+
+Pro Veranstaltung lässt sich unter „Weitere Optionen“ die **Anmeldung als
+Überraschungsgast** erlauben (standardmäßig aus). Wer sich so anmeldet, gibt
+seinen Namen an, erscheint aber in Listen, Zusagen, Druckansichten, Neuigkeiten
+und Excel-Export nur als „Überraschungsgast“ - auch für die Orga. Die Orga kann
+einen Namen unter „Anmeldungen bearbeiten“ nach Rückfrage anzeigen lassen; das
+wird ohne den Namen protokolliert. Ideen, Fragen, Kommentare, Planungseinträge
+und Absagen zeigen weiterhin den Anzeigenamen. In den Detailmasken des
+Django-Admins sind die Daten für Superuser einsehbar.
+
 ## Entwicklung
 
 ```bash
-docker compose exec web python manage.py test        # Testsuite (365 Tests)
+docker compose exec web python manage.py test        # Testsuite (398 Tests)
 docker compose exec web python manage.py shell
 docker compose logs -f web                           # Login-Codes landen im Dev-Log
 ```

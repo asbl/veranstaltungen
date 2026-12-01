@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
+from django.utils.functional import cached_property
 from .attachments import attachment_path, validate_attachment, CONTENT_TYPES
 from .list_settings import LISTS
 
@@ -24,6 +25,10 @@ GAME_TYPE_CHOICES = [
 ]
 
 WEEKDAYS_DE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+
+# Steht überall dort, wo sonst der Name eines Überraschungsgasts erschiene.
+SURPRISE_GUEST_LABEL = "Überraschungsgast"
 
 
 class Event(models.Model):
@@ -91,6 +96,17 @@ class Event(models.Model):
             "Wird prominent im Kopf der Veranstaltungsseite angezeigt. Nur http/https."
         ),
     )
+    allow_surprise_guests = models.BooleanField(
+        "Anmeldung als Überraschungsgast erlauben",
+        default=False,
+        db_default=False,
+        help_text=(
+            "Angemeldete können ihren Namen verbergen und erscheinen dann überall nur als "
+            "„Überraschungsgast“ - auch für die Orga. Die Orga kann einen Namen nur gezielt "
+            "und nach Rückfrage anzeigen lassen; das wird protokolliert. Wird die Option später "
+            "abgeschaltet, bleiben bereits angekündigte Überraschungsgäste verborgen."
+        ),
+    )
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="created_events")
     editors = models.ManyToManyField(
         User, blank=True, related_name="editor_of_events", verbose_name="Orga"
@@ -114,6 +130,17 @@ class Event(models.Model):
         if user.is_superuser or self.created_by_id == user.pk:
             return True
         return self.editors.filter(pk=user.pk).exists()
+
+    @cached_property
+    def surprise_user_ids(self):
+        return set(self.attendances.filter(is_surprise=True).values_list("user_id", flat=True))
+
+    def commitment_name(self, user):
+        """Name an Zusagen und Einträgen, die auf die Teilnahme schließen
+        lassen. Überraschungsgäste bleiben dort ungenannt."""
+        if user is None:
+            return "Unbekannt"
+        return SURPRISE_GUEST_LABEL if user.pk in self.surprise_user_ids else get_display_name(user)
 
     @property
     def has_access_password(self):
@@ -253,6 +280,10 @@ class Attendance(models.Model):
         blank=True,
         help_text="Optional, z. B. „Ich bin nur nachmittags da, meine Gäste kommen erst abends“.",
     )
+    is_surprise = models.BooleanField("Überraschungsgast", default=False, db_default=False)
+    surprise_name = models.CharField(
+        "Name des Überraschungsgasts", max_length=200, blank=True, default="", db_default=""
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -261,10 +292,13 @@ class Attendance(models.Model):
         verbose_name_plural = "Anwesenheiten"
 
     def __str__(self):
-        return f"{self.name or self.user} @ {self.event} ({self.get_role_display()})"
+        name = SURPRISE_GUEST_LABEL if self.is_surprise else self.name or self.user
+        return f"{name} @ {self.event} ({self.get_role_display()})"
 
     @property
     def display_name(self):
+        if self.is_surprise:
+            return SURPRISE_GUEST_LABEL
         profile = getattr(self.user, "profile", None)
         if profile and profile.display_name:
             return profile.display_name
@@ -283,7 +317,14 @@ class BroughtPerson(models.Model):
         verbose_name_plural = "Mitgebrachte Personen"
 
     def __str__(self):
+        if self.attendance.is_surprise:
+            return f"{self.public_name} (mitgebracht von {SURPRISE_GUEST_LABEL})"
         return f"{self.name} (mitgebracht von {self.attendance.user})"
+
+    @property
+    def public_name(self):
+        # Der Name der Begleitung würde den Überraschungsgast verraten.
+        return "Begleitung" if self.attendance.is_surprise else self.name
 
 
 class EventVisit(models.Model):
@@ -485,8 +526,16 @@ class PotluckClaim(models.Model):
     @property
     def person_label(self):
         if self.user_id:
-            return get_display_name(self.user)
+            # Was die Orga für eine namentlich gewählte Person einträgt, bleibt
+            # mit Namen sichtbar - die Maskierung würde sie sonst erst verraten.
+            if self.entered_by_id and self.entered_by_id != self.user_id:
+                return get_display_name(self.user)
+            return self.item.event.commitment_name(self.user)
         return self.name or "Unbekannt"
+
+    @property
+    def hides_user(self):
+        return self.user_id is not None and self.person_label == SURPRISE_GUEST_LABEL
 
 
 class Idea(models.Model):
@@ -704,7 +753,7 @@ class SlotSignup(models.Model):
         verbose_name_plural = "Angebot/Workshop-Anmeldungen"
 
     def __str__(self):
-        return f"{self.user} @ {self.slot}"
+        return f"{self.slot.event.commitment_name(self.user)} @ {self.slot}"
 
 
 class SlotComment(models.Model):
@@ -834,7 +883,7 @@ class GameBringClaim(models.Model):
         verbose_name_plural = "Mitbring-Zusagen (Spiele)"
 
     def __str__(self):
-        return f"{self.user} bringt {self.game} mit"
+        return f"{self.game.event.commitment_name(self.user)} bringt {self.game} mit"
 
 
 class GameExplainClaim(models.Model):
@@ -848,7 +897,7 @@ class GameExplainClaim(models.Model):
         verbose_name_plural = "Erklär-Zusagen (Spiele)"
 
     def __str__(self):
-        return f"{self.user} erklärt {self.game}"
+        return f"{self.game.event.commitment_name(self.user)} erklärt {self.game}"
 
 
 class GameComment(models.Model):
@@ -876,7 +925,7 @@ class GameInterest(models.Model):
         verbose_name_plural = "Spiel-Interessen"
 
     def __str__(self):
-        return f"{self.user} interessiert an {self.game}"
+        return f"{self.game.event.commitment_name(self.user)} interessiert an {self.game}"
 
 
 class Duty(models.Model):
@@ -941,7 +990,7 @@ class DutySignup(models.Model):
         verbose_name_plural = "Dienst-Anmeldungen"
 
     def __str__(self):
-        return f"{self.user} @ {self.duty}"
+        return f"{self.duty.event.commitment_name(self.user)} @ {self.duty}"
 
 
 class OrgaActionLog(models.Model):
