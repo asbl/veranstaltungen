@@ -2,6 +2,7 @@ from django.contrib import admin
 from django import forms
 
 from .models import (
+    LOGIN_MODE_BOTH,
     Answer,
     AnswerLike,
     AnswerReaction,
@@ -138,8 +139,38 @@ admin.site.register(BroughtPerson)
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "display_name")
-    search_fields = ("user__username", "display_name")
+    """Konten mit Passwort und zweitem Faktor.
+
+    Das Geheimnis der Authenticator-App und die Hashwerte der
+    Wiederherstellungscodes werden hier bewusst nicht angezeigt - sie
+    ermöglichen sonst die Anmeldung. Wer Gerät und Codes verloren hat, wendet
+    sich an die Orga; die Aktion setzt beides zurück.
+    """
+
+    list_display = ("user", "display_name", "login_mode", "has_password", "second_factor")
+    list_filter = ("login_mode",)
+    search_fields = ("user__username", "user__email", "display_name")
+    exclude = ("totp_secret", "recovery_codes")
+    readonly_fields = ("totp_confirmed_at",)
+    actions = ("reset_second_factor",)
+
+    @admin.display(description="Passwort", boolean=True)
+    def has_password(self, obj):
+        return obj.user.has_usable_password()
+
+    @admin.display(description="Zweiter Faktor", boolean=True)
+    def second_factor(self, obj):
+        return obj.mfa_active
+
+    @admin.action(description="Zweiten Faktor zurücksetzen (Gerät verloren)")
+    def reset_second_factor(self, request, queryset):
+        for profile in queryset:
+            profile.totp_secret = ""
+            profile.totp_confirmed_at = None
+            profile.recovery_codes = []
+            profile.login_mode = LOGIN_MODE_BOTH
+            profile.save(update_fields=["totp_secret", "totp_confirmed_at", "recovery_codes", "login_mode"])
+        self.message_user(request, f"Zweiter Faktor für {queryset.count()} Konto/Konten zurückgesetzt.")
 
 
 @admin.register(Duty)

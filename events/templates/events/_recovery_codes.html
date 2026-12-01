@@ -1,0 +1,13 @@
+{% if fresh_recovery_codes %}
+    <div class="recovery-codes">
+        <h3>Wiederherstellungscodes</h3>
+        <p class="muted">
+            Jeder Code funktioniert genau einmal und ersetzt den Code aus der App, wenn das Telefon
+            verloren geht. Bewahre sie getrennt vom Telefon auf (Ausdruck, Passwortmanager).
+            Sie werden nur jetzt angezeigt.
+        </p>
+        <ul class="recovery-codes-list">
+            {% for code in fresh_recovery_codes %}<li><code>{{ code }}</code></li>{% endfor %}
+        </ul>
+    </div>
+{% endif %}

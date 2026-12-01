@@ -190,9 +190,27 @@ class Event(models.Model):
         return check_password(raw_password, self.access_password_hash)
 
 
+LOGIN_MODE_BOTH = "both"
+LOGIN_MODE_PASSWORD = "password"
+LOGIN_MODE_CHOICES = [
+    (LOGIN_MODE_BOTH, "E-Mail-Code oder Passwort mit zweitem Faktor"),
+    (LOGIN_MODE_PASSWORD, "Nur Passwort mit zweitem Faktor"),
+]
+
+
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     display_name = models.CharField("Anzeigename", max_length=200, blank=True)
+    login_mode = models.CharField(
+        "Anmeldeart",
+        max_length=16,
+        choices=LOGIN_MODE_CHOICES,
+        default=LOGIN_MODE_BOTH,
+        help_text="Bestimmt, ob zusätzlich zum Passwort auch der Anmeldecode per E-Mail möglich bleibt.",
+    )
+    totp_secret = models.CharField("Geheimnis der Authenticator-App", max_length=64, blank=True, default="")
+    totp_confirmed_at = models.DateTimeField("Zweiter Faktor eingerichtet am", null=True, blank=True)
+    recovery_codes = models.JSONField("Wiederherstellungscodes (Hashwerte)", default=list, blank=True)
 
     class Meta:
         verbose_name = "Profil"
@@ -200,6 +218,14 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return self.display_name or str(self.user)
+
+    @property
+    def mfa_active(self):
+        return bool(self.totp_secret and self.totp_confirmed_at)
+
+    @property
+    def password_login_only(self):
+        return self.login_mode == LOGIN_MODE_PASSWORD
 
 
 def safe_get_or_create(model, defaults=None, **kwargs):

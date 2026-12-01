@@ -10,9 +10,21 @@ from allauth.core import context, ratelimit
 from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
+from django.template.loader import render_to_string
 from django.utils import timezone
 
-from .models import Event, is_known_person
+from .account_auth import (
+    check_second_factor,
+    clear_login_failures,
+    code_login_allowed,
+    password_login_only,
+    register_login_failure,
+    too_many_login_failures,
+)
+from .models import LOGIN_MODE_CHOICES, Event, SiteSettings, is_known_person
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +108,33 @@ def _honeypot_field():
     )
 
 
+def notify_password_login_only(user, email):
+    """Statt eines Anmeldecodes eine kurze Erklärung schicken.
+
+    Konten mit der Anmeldeart „nur Passwort“ bekommen keinen Code. Damit die
+    Person nicht im Nichts landet, geht an dieselbe Adresse eine Mail mit dem
+    Weg zur Passwort-Anmeldung. Für Fremde ist das kein Hinweis auf ein Konto:
+    Die Mail landet ausschließlich im Postfach der eingetragenen Adresse.
+    """
+    if not code_login_allowed(user):
+        send_mail(
+            subject=f"Anmeldung bei {settings.SITE_DOMAIN} nur mit Passwort",
+            message=render_to_string(
+                "account/email/password_login_only_message.txt",
+                {
+                    "email": email,
+                    "login_url": f"https://{settings.SITE_DOMAIN}/accounts/anmelden/",
+                    "site_name": SiteSettings.load().name,
+                },
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[email],
+            fail_silently=True,
+        )
+        logger.info("Anmeldecode an Konto mit Anmeldeart „nur Passwort“ nicht verschickt (pk=%s)", user.pk)
+    return not code_login_allowed(user)
+
+
 def _reject_bots(data):
     if data.get(HONEYPOT_FIELD):
         logger.info("Anmeldeformular: Bot am Honeypot abgewiesen")
@@ -151,6 +190,10 @@ class RequestLoginCodeOrSignupForm(RequestLoginCodeForm):
         _reject_bots(self.data)
         email = super().clean_email()
         if not email:
+            return email
+        if self._user and notify_password_login_only(self._user, email):
+            # Konto will nur Passwort und zweiten Faktor: kein Code, kein Login.
+            self._user = None
             return email
         if self._user and _is_invited(self._user):
             _ensure_email_address(self._user, email)
@@ -212,12 +255,15 @@ class EventAccessLoginCodeForm(RequestLoginCodeForm):
 
     def clean_email(self):
         email = super().clean_email()
-        if email and getattr(self, "_user", None) and not is_known_person(self._user):
-            # Konto existiert, ist aber keine bekannte Person: neutral bleiben
-            # und keinen Code verschicken (die View antwortet identisch).
-            self._user = None
-        elif email and getattr(self, "_user", None):
-            _ensure_email_address(self._user, email)
+        if email and getattr(self, "_user", None):
+            if notify_password_login_only(self._user, email):
+                self._user = None
+            elif not is_known_person(self._user):
+                # Konto existiert, ist aber keine bekannte Person: neutral bleiben
+                # und keinen Code verschicken (die View antwortet identisch).
+                self._user = None
+            else:
+                _ensure_email_address(self._user, email)
         return email
 
 
@@ -228,7 +274,10 @@ def initiate_login_code(request, user, email):
     Bestätigungsseite von allauth (account_confirm_login_code) ihn abfragt
     und danach zur zurücklegenden „next“-URL (der Veranstaltung) leitet.
     Kapselt allauth-Interna bewusst an einer Stelle."""
+    if notify_password_login_only(user, email):
+        return False
     LoginCodeVerificationProcess.initiate(request=request, user=user, email=email)
+    return True
 
 
 class LoginOrSignupForm(LoginForm):
@@ -286,3 +335,164 @@ def prune_unconfirmed_accounts(days=7):
     count = candidates.count()
     candidates.delete()
     return count
+
+
+def _client_ip(request):
+    if request is None:
+        return "unknown"
+    try:
+        return get_adapter(request).get_client_ip(request)
+    except Exception:  # kein X-Forwarded-For, kein REMOTE_ADDR (z. B. im Test)
+        return "unknown"
+
+
+class PasswordLoginForm(forms.Form):
+    """Anmeldung mit E-Mail-Adresse und Passwort.
+
+    Ersetzt für Konten mit Passwort die Anmeldung per E-Mail-Code nicht,
+    sondern ergänzt sie (siehe UserProfile.login_mode). Der zweite Faktor
+    wird nicht hier, sondern auf der Folgeseite abgefragt - so bleibt der
+    Ablauf derselbe, wenn jemand über den Django-Admin hereinkommt.
+    """
+
+    login = forms.EmailField(label="E-Mail-Adresse")
+    password = forms.CharField(
+        label="Passwort", widget=forms.PasswordInput(attrs={"autocomplete": "current-password"})
+    )
+    remember = _remember_field()
+    hp_feld = _honeypot_field()
+
+    def __init__(self, *args, request=None, **kwargs):
+        self.request = request
+        self.user = None
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned = super().clean()
+        _reject_bots(self.data)
+        email = (cleaned.get("login") or "").strip()
+        password = cleaned.get("password") or ""
+        if not email or not password:
+            return cleaned
+        ip = _client_ip(self.request)
+        if too_many_login_failures(email, ip):
+            raise forms.ValidationError(
+                "Zu viele Fehlversuche. Bitte warte 15 Minuten und versuche es dann erneut."
+            )
+        user = self._find_user(email, password)
+        if user is None:
+            register_login_failure(email, ip)
+            raise forms.ValidationError("E-Mail-Adresse oder Passwort ist falsch.")
+        clear_login_failures(email, ip)
+        self.user = user
+        if self.request is not None:
+            self.request.session[REMEMBER_SESSION_KEY] = bool(cleaned.get("remember"))
+        return cleaned
+
+    @staticmethod
+    def _find_user(email, password):
+        for user in filter_users_by_email(email, is_active=True, prefer_verified=True):
+            if user.check_password(password):
+                return user
+        return None
+
+
+class SecondFactorCodeForm(forms.Form):
+    """Code aus der Authenticator-App oder ein Wiederherstellungscode."""
+
+    code = forms.CharField(
+        label="Code",
+        max_length=32,
+        widget=forms.TextInput(
+            attrs={"autocomplete": "one-time-code", "inputmode": "text", "autofocus": True}
+        ),
+    )
+
+
+class PasswordChangeForm(forms.Form):
+    """Passwort setzen oder ändern.
+
+    Ein vorhandenes Passwort muss zum Ändern bekannt sein - sonst könnte eine
+    fremde Person mit einer offenen Sitzung das Konto übernehmen.
+    """
+
+    old_password = forms.CharField(
+        label="Aktuelles Passwort",
+        required=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+    new_password1 = forms.CharField(
+        label="Neues Passwort", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"})
+    )
+    new_password2 = forms.CharField(
+        label="Neues Passwort wiederholen",
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].required = bool(user and user.has_usable_password())
+
+    def clean_old_password(self):
+        old_password = self.cleaned_data.get("old_password") or ""
+        if not self.fields["old_password"].required:
+            return old_password
+        if not self.user.check_password(old_password):
+            raise forms.ValidationError("Das aktuelle Passwort ist falsch.")
+        return old_password
+
+    def clean(self):
+        cleaned = super().clean()
+        first = cleaned.get("new_password1")
+        second = cleaned.get("new_password2")
+        if not first or not second:
+            return cleaned
+        if first != second:
+            self.add_error("new_password2", "Die beiden Passwörter stimmen nicht überein.")
+            return cleaned
+        try:
+            validate_password(first, self.user)
+        except ValidationError as error:
+            for message in error.messages:
+                self.add_error("new_password1", message)
+        return cleaned
+
+
+class SecondFactorDisableForm(forms.Form):
+    password = forms.CharField(
+        label="Aktuelles Passwort",
+        required=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        self.fields["password"].required = bool(user and user.has_usable_password())
+
+    def clean_password(self):
+        password = self.cleaned_data.get("password") or ""
+        if self.fields["password"].required and not self.user.check_password(password):
+            raise forms.ValidationError("Das aktuelle Passwort ist falsch.")
+        return password
+
+
+class LoginModeForm(forms.Form):
+    login_mode = forms.ChoiceField(
+        label="Anmeldeart",
+        choices=LOGIN_MODE_CHOICES,
+        widget=forms.RadioSelect,
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_login_mode(self):
+        mode = self.cleaned_data["login_mode"]
+        if mode == "password" and not (self.user and self.user.has_usable_password()):
+            raise forms.ValidationError(
+                "Diese Anmeldeart braucht ein Passwort. Bitte setze zuerst weiter oben eines."
+            )
+        return mode

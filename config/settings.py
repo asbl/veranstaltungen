@@ -74,6 +74,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    # Nach der Authentifizierung: Konten mit zweitem Faktor kommen ohne
+    # Code-Eingabe an keiner Seite vorbei (auch nicht am Django-Admin).
+    "events.middleware.SecondFactorMiddleware",
     "events.middleware.RequestAuditMiddleware",
 ]
 

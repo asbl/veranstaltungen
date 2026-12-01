@@ -1,0 +1,40 @@
+{% extends "account/base_entrance.html" %}
+{% load i18n %}
+{% load allauth account %}
+{% block head_title %}Anmelden{% endblock head_title %}
+{% block content %}
+    {% element h1 %}
+        Anmelden
+    {% endelement %}
+    {% element p %}
+        Ohne Passwort schickt dir die Seite einen Anmeldecode per E-Mail. Beim ersten Mal
+        brauchst du zusätzlich den Code der Veranstaltung, zu der du eingeladen bist.
+    {% endelement %}
+    {% url 'account_login' as login_url %}
+    {% element form form=form method="post" action=login_url tags="entrance,login" %}
+        {% slot body %}
+            {% csrf_token %}
+            {% element fields form=form unlabeled=True %}
+            {% endelement %}
+            {{ redirect_field }}
+        {% endslot %}
+        {% slot actions %}
+            {% element button type="submit" tags="prominent,login" %}
+                Anmeldecode senden
+            {% endelement %}
+        {% endslot %}
+    {% endelement %}
+    {% element hr %}
+    {% endelement %}
+    {% url 'account_password_login' as password_login_url %}
+    {% element button_group vertical=True %}
+        {% element button href=password_login_url tags="prominent,login,outline,primary" %}
+            Mit Passwort und zweitem Faktor anmelden
+        {% endelement %}
+        {% if LOGIN_BY_CODE_ENABLED %}
+            {% element button href=request_login_code_url tags="prominent,login,outline,primary" %}
+                Nur einen Anmeldecode anfordern
+            {% endelement %}
+        {% endif %}
+    {% endelement %}
+{% endblock content %}

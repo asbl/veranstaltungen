@@ -3,7 +3,8 @@
 Self-hostbares Organisations-Tool für Veranstaltungen eines Vereins oder
 Anbieters: Anmeldungen, Mitbringliste, Dienste, Spielelisten (mit
 BoardGameGeek-Abgleich), Ideen, Fragen, Orga-Planung und Druckansichten -
-passwortlos per E-Mail-Anmeldecode.
+passwortlos per E-Mail-Anmeldecode, auf Wunsch mit eigenem Passwort und
+zweitem Faktor.
 
 Das Tool ist bewusst **mandantenfähig im Branding**: Vereinsname, Logo und
 Impressumsdaten liegen nicht im Code, sondern pro Instanz in der Datenbank
@@ -82,10 +83,21 @@ grundsätzlich keine Mitglieder führen, setzt `ATTENDANCE_ROLES_DEFAULT=0` die
 Voreinstellung für neu angelegte Veranstaltungen; bestehende Veranstaltungen
 werden weiterhin je Veranstaltung umgestellt.
 
+## Passwort, zweiter Faktor und Anmeldeart
+
+Ohne Zutun bleibt die Anmeldung passwortlos: Ein Anmeldecode geht per E-Mail
+raus. Unter **Einstellungen** (`/konto/`) kann jedes Konto zusätzlich ein
+Passwort und einen zweiten Faktor (Authenticator-App, TOTP) einrichten und
+wählen, ob der E-Mail-Code weiter möglich bleibt oder nur noch Passwort und
+zweiter Faktor gelten. Die Anmeldung mit Passwort läuft über
+`/accounts/anmelden/`; der zweite Faktor wird danach auf `/accounts/2fa/`
+abgefragt und gilt auch für den Django-Admin. Details, Grenzen und Sperren
+stehen in [docs/passwort-und-zweiter-faktor.md](docs/passwort-und-zweiter-faktor.md).
+
 ## Entwicklung
 
 ```bash
-docker compose exec web python manage.py test        # Testsuite (418 Tests)
+docker compose exec web python manage.py test        # Testsuite (464 Tests)
 docker compose exec web python manage.py shell
 docker compose logs -f web                           # Login-Codes landen im Dev-Log
 ```

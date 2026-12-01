@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Bestätigung mit zweitem Faktor{% endblock %}
+{% block content %}
+    <h1>Bestätigung</h1>
+    <div class="card">
+        <p>
+            Dein Konto ist mit einem zweiten Faktor geschützt. Bitte gib den sechsstelligen Code aus
+            deiner Authenticator-App ein.
+        </p>
+        {% if blocked %}
+            <div class="form-error-summary" role="alert">
+                <strong>Zu viele Fehlversuche</strong>
+                <p>Bitte warte 15 Minuten und versuche es dann erneut. Wenn dein Telefon weg ist, hilft ein Wiederherstellungscode.</p>
+            </div>
+        {% else %}
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+                {% if form.non_field_errors %}
+                    <div class="form-error-summary" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+                <div class="form-row">
+                    <label for="{{ form.code.id_for_label }}">{{ form.code.label }} {% include "events/_required_badge.html" with field=form.code %}</label>
+                    {{ form.code }}
+                    {{ form.code.errors }}
+                </div>
+                <button type="submit" class="btn"><i class="fa-solid fa-shield-halved"></i>Bestätigen</button>
+            </form>
+        {% endif %}
+        <p class="muted small">
+            Statt des App-Codes geht auch ein Wiederherstellungscode
+            ({% if recovery_codes_left %}noch {{ recovery_codes_left }} übrig{% else %}keine mehr übrig{% endif %}).
+            Ohne Telefon und ohne Codes: <a href="{% url 'account_logout' %}">abmelden</a> und das Orga-Team bitten,
+            den zweiten Faktor zurückzusetzen.
+        </p>
+    </div>
+{% endblock %}

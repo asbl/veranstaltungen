@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Einstellungen{% endblock %}
+{% block content %}
+    <h1>Einstellungen</h1>
+    <p class="muted">
+        Angemeldet als <strong>{{ user.email|default:user }}</strong>.
+        Ohne Passwort meldest du dich wie bisher mit einem Anmeldecode per E-Mail an.
+        Mit Passwort und zweitem Faktor kannst du die Anmeldung absichern.
+    </p>
+
+    <div class="card">
+        <h2 class="section-heading">Passwort</h2>
+        {% if has_password %}
+            <p class="muted">Du hast ein Passwort gesetzt. Es gilt zusätzlich zum Anmeldecode per E-Mail, solange die Anmeldeart unten beides erlaubt.</p>
+        {% else %}
+            <p class="muted">Noch kein Passwort. Ein Passwort ist freiwillig - sinnvoll, wenn du dich ohne Umweg über dein Postfach anmelden möchtest.</p>
+        {% endif %}
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="password">
+            {% if password_form.non_field_errors %}<div class="form-error-summary" role="alert">{{ password_form.non_field_errors }}</div>{% endif %}
+            {% if has_password %}
+                <div class="form-row">
+                    <label for="{{ password_form.old_password.id_for_label }}">{{ password_form.old_password.label }} {% include "events/_required_badge.html" with field=password_form.old_password %}</label>
+                    {{ password_form.old_password }}
+                    {{ password_form.old_password.errors }}
+                </div>
+            {% endif %}
+            <div class="form-row">
+                <label for="{{ password_form.new_password1.id_for_label }}">{{ password_form.new_password1.label }} {% include "events/_required_badge.html" with field=password_form.new_password1 %}</label>
+                {{ password_form.new_password1 }}
+                {{ password_form.new_password1.errors }}
+            </div>
+            <div class="form-row">
+                <label for="{{ password_form.new_password2.id_for_label }}">{{ password_form.new_password2.label }} {% include "events/_required_badge.html" with field=password_form.new_password2 %}</label>
+                {{ password_form.new_password2 }}
+                {{ password_form.new_password2.errors }}
+            </div>
+            <p class="muted small">Mindestens acht Zeichen, keine reinen Zahlen und kein allzu geläufiges Passwort. Ein Passwortmanager hilft.</p>
+            <button type="submit" class="btn"><i class="fa-solid fa-key"></i>{% if has_password %}Passwort ändern{% else %}Passwort speichern{% endif %}</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2 class="section-heading">Zweiter Faktor (Authenticator-App)</h2>
+        {% if not has_password %}
+            <p class="muted">Der zweite Faktor kommt zusammen mit dem Passwort: Bitte lege zuerst oben ein Passwort fest.</p>
+        {% elif mfa_active %}
+            <p>
+                <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                Eingerichtet seit {{ profile.totp_confirmed_at|date:"d.m.Y H:i" }}.
+                Bei der Anmeldung mit Passwort fragt die Seite zusätzlich den Code aus deiner App ab.
+                Noch gültige Wiederherstellungscodes: <strong>{{ recovery_codes_left }}</strong>.
+            </p>
+            {% if recovery_codes_left < 3 %}
+                <p class="muted">Es sind nur noch wenige Wiederherstellungscodes übrig. Erzeuge neue, solange du Zugriff auf deine App hast.</p>
+            {% endif %}
+            {% if fresh_recovery_codes %}
+                {% include "events/_recovery_codes.html" %}
+            {% endif %}
+            <form method="post" class="inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="recovery_new">
+                <button type="submit" class="btn secondary"><i class="fa-solid fa-rotate"></i>Neue Wiederherstellungscodes</button>
+            </form>
+            <form method="post" class="inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="totp_disable">
+                {% if disable_form.non_field_errors %}<div class="form-error-summary" role="alert">{{ disable_form.non_field_errors }}</div>{% endif %}
+                <div class="form-row">
+                    <label for="{{ disable_form.password.id_for_label }}">{{ disable_form.password.label }} {% include "events/_required_badge.html" with field=disable_form.password %}</label>
+                    {{ disable_form.password }}
+                    {{ disable_form.password.errors }}
+                </div>
+                <button type="submit" class="btn danger"><i class="fa-solid fa-shield-slash"></i>Zweiten Faktor entfernen</button>
+            </form>
+        {% elif pending_secret %}
+            <p>Scanne den Code mit deiner Authenticator-App (Google Authenticator, Aegis, 1Password, …) und gib danach den angezeigten sechsstelligen Code ein.</p>
+            <div class="totp-setup">
+                {% if totp_qr %}<div class="totp-qr">{{ totp_qr }}</div>{% endif %}
+                <div>
+                    <p class="muted small">Kein QR-Code zur Hand? Tippe das Geheimnis in der App ein:</p>
+                    <p><code>{{ pending_secret }}</code></p>
+                    <p class="muted small">Konto: {{ user.email|default:user }}, Algorithmus SHA1, 6 Stellen, 30 Sekunden.</p>
+                    <p><a class="btn secondary" href="{{ totp_uri }}"><i class="fa-solid fa-mobile-screen"></i>Auf diesem Gerät in der App öffnen</a></p>
+                </div>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="totp_confirm">
+                {% if code_form.non_field_errors %}<div class="form-error-summary" role="alert">{{ code_form.non_field_errors }}</div>{% endif %}
+                <div class="form-row">
+                    <label for="{{ code_form.code.id_for_label }}">{{ code_form.code.label }} {% include "events/_required_badge.html" with field=code_form.code %}</label>
+                    {{ code_form.code }}
+                    {{ code_form.code.errors }}
+                </div>
+                <button type="submit" class="btn"><i class="fa-solid fa-shield-halved"></i>Zweiten Faktor aktivieren</button>
+            </form>
+            <form method="post" class="inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="totp_cancel">
+                <button type="submit" class="btn link">Abbrechen</button>
+            </form>
+        {% else %}
+            <p class="muted">
+                Mit dem zweiten Faktor braucht die Anmeldung zusätzlich einen Code aus einer App auf deinem Telefon.
+                Das schützt auch dann, wenn jemand dein Passwort errät.
+            </p>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="totp_start">
+                <button type="submit" class="btn"><i class="fa-solid fa-shield-halved"></i>Zweiten Faktor einrichten</button>
+            </form>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2 class="section-heading">Anmeldeart</h2>
+        <p class="muted">
+            Beide Wege heißt: Anmeldecode per E-Mail <em>oder</em> Passwort mit zweitem Faktor.
+            „Nur Passwort“ schaltet den Anmeldecode ab - dann kommen keine Anmelde-Mails mehr,
+            und auch der Zugang über eine Veranstaltung verschickt keine Codes an dieses Konto.
+        </p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="login_mode">
+            {% if mode_form.non_field_errors %}<div class="form-error-summary" role="alert">{{ mode_form.non_field_errors }}</div>{% endif %}
+            <div class="form-row">
+                {{ mode_form.login_mode }}
+                {{ mode_form.login_mode.errors }}
+            </div>
+            <button type="submit" class="btn"><i class="fa-solid fa-floppy-disk"></i>Anmeldeart speichern</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2 class="section-heading">E-Mail-Adressen</h2>
+        <p class="muted">Anmeldecode und andere Systemmails gehen an die bestätigten Adressen deines Kontos.</p>
+        <a class="btn secondary" href="{% url 'account_email' %}"><i class="fa-solid fa-envelope"></i>E-Mail-Adressen verwalten</a>
+    </div>
+{% endblock %}

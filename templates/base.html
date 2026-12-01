@@ -30,7 +30,7 @@
             <nav>
                 {% if user.is_staff %}<a href="{% url 'admin:index' %}"><i class="fa-solid fa-gauge"></i>Admin</a>{% endif %}
                 {% if user.is_authenticated %}
-                    <a href="{% url 'account_email' %}">{{ user }}</a>
+                    <a href="{% url 'account_settings' %}" title="Einstellungen: Passwort, zweiter Faktor, Anmeldeart"><i class="fa-solid fa-gear"></i>Einstellungen</a>
                     <a href="{% url 'account_logout' %}"><i class="fa-solid fa-right-from-bracket"></i>Logout</a>
                 {% else %}
                     <a href="{% url 'account_login' %}"><i class="fa-solid fa-right-to-bracket"></i>Login</a>

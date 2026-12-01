@@ -3,6 +3,8 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from django.urls import include, path
 
+from events import account_views
+
 
 def _passwordless_notice(request, *args, **kwargs):
     """Diese App kennt keine Passwörter (Login per E-Mail-Code) - die
@@ -25,6 +27,11 @@ def _signup_via_login_code(request, *args, **kwargs):
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    # Anmeldung mit Passwort und zweitem Faktor, dazu die Kontoeinstellungen.
+    # Müssen vor dem allauth-Include stehen, damit sie nicht dort landen.
+    path("accounts/anmelden/", account_views.password_login, name="account_password_login"),
+    path("accounts/2fa/", account_views.second_factor_verify, name="account_second_factor"),
+    path("konto/", account_views.account_settings, name="account_settings"),
     path("accounts/password/reset/", _passwordless_notice),
     path("accounts/password/change/", _passwordless_notice),
     path("accounts/password/set/", _passwordless_notice),

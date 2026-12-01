@@ -1,7 +1,12 @@
 import logging
+from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
+from django.shortcuts import redirect
+from django.urls import reverse
 
+from events import account_auth
 from events.app_log import request_info
 
 audit_logger = logging.getLogger("events.audit")
@@ -47,3 +52,45 @@ class RequestAuditMiddleware:
         reason = getattr(response, "reason_phrase", "")
         audit_logger.log(level, "%s: %s %s", text, status, reason, extra={"audit": info})
         return response
+
+
+class SecondFactorMiddleware:
+    """Hält Konten mit zweitem Faktor bis zur Code-Eingabe an der kurzen Leine.
+
+    Die Anmeldung mit Passwort (eigene Maske und Django-Admin) landet sofort in
+    der Sitzung; erst die Bestätigung auf /accounts/2fa/ schaltet den Rest der
+    Seite frei. Damit gilt der zweite Faktor unabhängig davon, über welche
+    Anmeldemaske jemand hereinkommt - auch /admin/ prüft ihn.
+
+    Ausgenommen sind nur die Bestätigungsseite selbst, der Logout (sonst käme
+    niemand aus einer Sitzung mit verlorenem Gerät heraus) und statische
+    Dateien. Anmeldungen per E-Mail-Code gelten als bestätigt, weil der Code
+    bereits aus dem eigenen Postfach stammt (siehe events/account_auth.py).
+    """
+
+    VERIFY_URL_NAME = "account_second_factor"
+    # Pfade statt URL-Namen: Während die Middleware läuft, hat Django den
+    # Resolver noch nicht bemüht (request.resolver_match ist hier None).
+    ALLOWED_PATHS = ("/accounts/2fa/", "/accounts/logout/", "/admin/logout/")
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, "user", None)
+        if (
+            user is not None
+            and user.is_authenticated
+            and not self._allowed(request)
+            and account_auth.needs_second_factor(request, user)
+        ):
+            target = reverse(self.VERIFY_URL_NAME)
+            full_path = request.get_full_path()
+            if full_path != target:
+                return redirect(f"{target}?{urlencode({'next': full_path})}")
+        return self.get_response(request)
+
+    def _allowed(self, request):
+        if request.path.startswith(settings.STATIC_URL) or request.path.startswith("/static/"):
+            return True
+        return request.path.startswith(self.ALLOWED_PATHS)
