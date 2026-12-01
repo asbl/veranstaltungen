@@ -107,6 +107,17 @@ class Event(models.Model):
             "abgeschaltet, bleiben bereits angekündigte Überraschungsgäste verborgen."
         ),
     )
+    attendance_roles = models.BooleanField(
+        "Mitglieder und Nichtmitglieder unterscheiden",
+        default=True,
+        db_default=True,
+        help_text=(
+            "Ist die Option abgeschaltet, fragt die Anmeldung keinen Status ab: Die "
+            "Anwesenheitsliste zeigt alle Personen in einer Liste, ohne „Mitglied“, "
+            "„Nichtmitglied“ und „Eingeladen durch“. Bereits gespeicherte Angaben bleiben "
+            "erhalten und erscheinen wieder, sobald die Option eingeschaltet wird."
+        ),
+    )
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="created_events")
     editors = models.ManyToManyField(
         User, blank=True, related_name="editor_of_events", verbose_name="Orga"

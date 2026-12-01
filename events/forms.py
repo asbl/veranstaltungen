@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.forms import inlineformset_factory
@@ -62,10 +63,14 @@ class EventForm(forms.ModelForm):
 
     class Meta:
         model = Event
-        fields = ["title", "description", "location", "planning_enabled", "allow_known_persons_signup", "auto_readonly", "allow_surprise_guests", "feedback_url"]
+        fields = ["title", "description", "location", "planning_enabled", "allow_known_persons_signup", "auto_readonly", "allow_surprise_guests", "attendance_roles", "feedback_url"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Neue Veranstaltungen starten mit der Voreinstellung der Instanz
+        # (ENV ATTENDANCE_ROLES_DEFAULT), bestehende behalten ihren Wert.
+        if not self.is_bound and not self.instance.pk:
+            self.initial.setdefault("attendance_roles", settings.ATTENDANCE_ROLES_DEFAULT)
         from .list_settings import configured_lists
         rows = list(configured_lists(self.instance.list_settings))
         self.fields["list_order"].initial = ",".join(row["key"] for row in rows)
@@ -209,6 +214,11 @@ class AttendanceForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if event is not None:
             self.fields["days"].queryset = event.days.all()
+        # Ohne Mitglied/Nichtmitglied fragt die Anmeldung keinen Status und keine
+        # einladende Person ab. Gespeicherte Angaben bleiben erhalten und wirken
+        # wieder, sobald die Option eingeschaltet wird.
+        if event is not None and not event.attendance_roles:
+            del self.fields["role"], self.fields["invited_by"]
         # Nur die Person selbst entscheidet über ihre Ankündigung. Besteht sie
         # schon, bleibt das Feld auch nach Abschalten der Option bearbeitbar.
         if editing_other or event is None or not (event.allow_surprise_guests or self.instance.is_surprise):
@@ -245,6 +255,9 @@ class BroughtPersonForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if event is not None:
             self.fields["days"].queryset = event.days.all()
+        # Wie bei der eigenen Anmeldung: ohne Mitglied/Nichtmitglied kein Status.
+        if event is not None and not event.attendance_roles:
+            del self.fields["role"]
 
 
 BroughtPersonFormSet = inlineformset_factory(

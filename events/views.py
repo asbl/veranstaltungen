@@ -757,13 +757,14 @@ def event_detail(request, pk):
     for duty in event.duties.all():
         for signup in duty.signups.all():
             signup.user_is_attending = signup.user_id in attending_user_ids
+    show_roles = event.attendance_roles
     for day in event.days.all():
-        members, guests = [], []
+        entries = []
         for a in event.attendances.all():
             if any(d.pk == day.pk for d in a.days.all()):
-                (members if a.role == "member" else guests).append(
+                entries.append(
                     # Kommentar und „eingeladen durch“ könnten die Person verraten.
-                    {"name": a.display_name, "user": None, "via": "", "comment": "", "surprise": True}
+                    {"name": a.display_name, "user": None, "via": "", "comment": "", "surprise": True, "role": a.role}
                     if a.is_surprise
                     else {
                         "name": a.display_name,
@@ -771,24 +772,32 @@ def event_detail(request, pk):
                         "via": a.invited_by if a.role == "guest" else "",
                         "comment": a.comment,
                         "surprise": False,
+                        "role": a.role,
                     }
                 )
             for p in a.brought_people.all():
                 if any(d.pk == day.pk for d in p.days.all()):
-                    (members if p.role == "member" else guests).append(
+                    entries.append(
                         {
                             "name": p.public_name,
                             "user": None,
                             "via": a.display_name if p.role == "guest" else "",
                             "comment": "",
                             "surprise": a.is_surprise,
+                            "role": p.role,
                         }
                     )
-        day.member_entries = members
-        day.guest_entries = guests
-        day.member_count = len(members)
-        day.guest_count = len(guests)
-        day.total_count = day.member_count + day.guest_count
+        # Ohne die Option „Mitglieder und Nichtmitglieder unterscheiden“ steht
+        # alles in einer Liste - ohne Status, ohne „Eingeladen durch“ (an
+        # mitgebrachten Personen hing dieselbe Unterscheidung).
+        if show_roles:
+            day.member_entries = [entry for entry in entries if entry["role"] == "member"]
+            day.guest_entries = [entry for entry in entries if entry["role"] != "member"]
+        else:
+            day.member_entries, day.guest_entries = entries, []
+        day.member_count = len(day.member_entries)
+        day.guest_count = len(day.guest_entries)
+        day.total_count = len(entries)
     ideas = (
         event.ideas.select_related("author__profile")
         .prefetch_related("comments__author__profile", "likes")
@@ -1015,16 +1024,21 @@ def day_attendance_export(request, day_id):
     workbook = openpyxl.Workbook()
     sheet = workbook.active
     sheet.title = str(day.date)[:31]
-    sheet.append(["Name", "Status", "Eingeladen durch / mitgebracht von", "Kommentar zur Anmeldung"])
+    show_roles = day.event.attendance_roles
+    header = ["Name"]
+    if show_roles:
+        header.append("Status")
+    header += ["Eingeladen durch / mitgebracht von", "Kommentar zur Anmeldung"]
+    sheet.append(header)
     for attendance in day.attendances.select_related("user__profile").order_by("name"):
-        sheet.append(
-            [
-                _excel_safe_text(attendance.display_name),
-                _excel_safe_text(attendance.get_role_display()),
-                _excel_safe_text("" if attendance.is_surprise else attendance.invited_by),
-                _excel_safe_text("" if attendance.is_surprise else attendance.comment),
-            ]
-        )
+        row = [_excel_safe_text(attendance.display_name)]
+        if show_roles:
+            row.append(_excel_safe_text(attendance.get_role_display()))
+        row += [
+            _excel_safe_text("" if attendance.is_surprise else attendance.invited_by),
+            _excel_safe_text("" if attendance.is_surprise else attendance.comment),
+        ]
+        sheet.append(row)
     # Absichtlich über ALLE Anmeldungen der Veranstaltung, nicht nur die für
     # diesen Tag: eine mitgebrachte Person kann an einem anderen Tag dabei
     # sein als die Person, die sie eingetragen hat (z.B. "ich bin nur
@@ -1032,14 +1046,14 @@ def day_attendance_export(request, day_id):
     for attendance in day.event.attendances.select_related("user__profile").prefetch_related("brought_people__days"):
         for person in attendance.brought_people.all():
             if day in person.days.all():
-                sheet.append(
-                    [
-                        _excel_safe_text(person.public_name),
-                        _excel_safe_text(person.get_role_display()),
-                        _excel_safe_text(f"mitgebracht von {attendance.display_name}"),
-                        _excel_safe_text("" if attendance.is_surprise else attendance.comment),
-                    ]
-                )
+                row = [_excel_safe_text(person.public_name)]
+                if show_roles:
+                    row.append(_excel_safe_text(person.get_role_display()))
+                row += [
+                    _excel_safe_text(f"mitgebracht von {attendance.display_name}"),
+                    _excel_safe_text("" if attendance.is_surprise else attendance.comment),
+                ]
+                sheet.append(row)
 
     response = HttpResponse(
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

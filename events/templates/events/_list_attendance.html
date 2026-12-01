@@ -18,9 +18,10 @@
                     {% endif %}
                     <details class="day-attendee-details">
                         <summary>
-                            <span class="pill">👥 {{ day.total_count }} gesamt · {{ day.member_count }} Mitglieder · {{ day.guest_count }} Nichtmitglieder</span>
+                            <span class="pill">👥 {{ day.total_count }} gesamt{% if event.attendance_roles %} · {{ day.member_count }} Mitglieder · {{ day.guest_count }} Nichtmitglieder{% endif %}</span>
                         </summary>
                         <ul class="sublist">
+                            {% if event.attendance_roles %}
                             {% for entry in day.member_entries %}
                                 <li>{% if entry.user %}{% user_link entry.user event entry.name %}{% else %}{% if entry.surprise %}<i class="fa-solid fa-gift" aria-hidden="true"></i> {% endif %}{{ entry.name }}{% if entry.surprise and entry.name == "Begleitung" %} eines Überraschungsgasts{% endif %}{% endif %} <span class="muted">(Mitglied)</span>{% if entry.comment %}<span class="muted"> – {{ entry.comment }}</span>{% endif %}</li>
                             {% endfor %}
@@ -33,6 +34,13 @@
                             {% empty %}
                                 {% if not day.member_entries %}<li class="muted">Noch niemand anwesend.</li>{% endif %}
                             {% endfor %}
+                            {% else %}
+                            {% for entry in day.member_entries %}
+                                <li>{% if entry.user %}{% user_link entry.user event entry.name %}{% else %}{% if entry.surprise %}<i class="fa-solid fa-gift" aria-hidden="true"></i> {% endif %}{{ entry.name }}{% if entry.surprise and entry.name == "Begleitung" %} eines Überraschungsgasts{% endif %}{% endif %}{% if entry.comment %}<span class="muted"> – {{ entry.comment }}</span>{% endif %}</li>
+                            {% empty %}
+                                <li class="muted">Noch niemand anwesend.</li>
+                            {% endfor %}
+                            {% endif %}
                         </ul>
                         {% if can_manage %}
                             <a class="btn link" href="{% url 'events:day_attendance_export' day.pk %}"><i class="fa-solid fa-file-excel"></i>(Orga:) Als Excel exportieren</a>
@@ -79,6 +87,7 @@
                                 <option value="{{ day.pk }}">{{ day.display_label }}</option>
                             {% endfor %}
                         </select>
+                        {% if event.attendance_roles %}
                         <select id="attendance-role-filter">
                             <option value="">Mitglieder &amp; Nichtmitglieder</option>
                             <option value="member">Nur Mitglieder</option>
@@ -88,15 +97,20 @@
                             <option value="name">Sortieren: Name</option>
                             <option value="role">Sortieren: Status</option>
                         </select>
+                        {% else %}
+                        <select id="attendance-sort">
+                            <option value="name">Sortieren: Name</option>
+                        </select>
+                        {% endif %}
                     </div>
                 {% endif %}
                 <ul class="item-list" id="attendance-list">
                     {% for a in event.attendances.all %}
                         <li id="attendance-{{ a.pk }}" data-name="{{ a.display_name|lower }}" data-role="{{ a.role }}"
                             data-days="{% for d in a.days.all %}{{ d.pk }} {% endfor %}">
-                            {% if a.is_surprise %}<i class="fa-solid fa-gift" aria-hidden="true"></i> {{ a.display_name }}{% else %}{% user_link a.user event a.display_name %}{% endif %} — {{ a.get_role_display }}
+                            {% if a.is_surprise %}<i class="fa-solid fa-gift" aria-hidden="true"></i> {{ a.display_name }}{% else %}{% user_link a.user event a.display_name %}{% endif %}{% if event.attendance_roles %} — {{ a.get_role_display }}{% endif %}
                             <span class="muted">({% for d in a.days.all %}{{ d.display_label }}{% if not forloop.last %}, {% endif %}{% endfor %})</span>
-                            {% if a.role == "guest" and a.invited_by and not a.is_surprise %}
+                            {% if event.attendance_roles and a.role == "guest" and a.invited_by and not a.is_surprise %}
                                 <span class="muted">eingeladen durch {{ a.invited_by }}</span>
                             {% endif %}
                             {% if a.is_surprise and a.user != user %}
@@ -113,7 +127,7 @@
                                 <ul class="sublist">
                                     {% for p in a.brought_people.all %}
                                         <li>
-                                            {{ p.public_name }} ({{ p.get_role_display }}) — {% for d in p.days.all %}{{ d.display_label }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                            {{ p.public_name }}{% if event.attendance_roles %} ({{ p.get_role_display }}){% endif %} — {% for d in p.days.all %}{{ d.display_label }}{% if not forloop.last %}, {% endif %}{% endfor %}
                                             <form class="inline" method="post" action="{% url 'events:brought_person_cancel' p.pk %}" onsubmit="return confirm('Mitgebrachte Person „{{ p.public_name|escapejs }}“ wirklich entfernen?');">
                                                 {% csrf_token %}
                                                 <button type="submit" class="btn link"><i class="fa-solid fa-rotate-left"></i>{% if a.user == user %}entfernen{% else %}(Orga:) Löschen{% endif %}</button>

@@ -14,6 +14,11 @@ RUNNING_TESTS = "test" in sys.argv
 # Domain dieser Instanz (Betreiber-spezifisch, daher per ENV konfiguriert).
 SITE_DOMAIN = os.environ.get("SITE_DOMAIN", "localhost")
 
+# Voreinstellung für neue Veranstaltungen: Soll die Anmeldung nach
+# Mitglied/Nichtmitglied fragen? Je Veranstaltung bleibt das umschaltbar
+# („Weitere Optionen“); der Wert hier gilt nur für neu angelegte Veranstaltungen.
+ATTENDANCE_ROLES_DEFAULT = os.environ.get("ATTENDANCE_ROLES_DEFAULT", "1") != "0"
+
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 
 # Im Produktivbetrieb (DEBUG=0) darf kein Fallback-Schlüssel verwendet werden.

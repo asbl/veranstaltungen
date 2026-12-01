@@ -39,6 +39,7 @@ und `SITE_DOMAIN=localhost` setzt.
 | `DJANGO_DEBUG` | `0` in Produktion |
 | `DJANGO_ALLOWED_HOSTS` / `DJANGO_CSRF_TRUSTED_ORIGINS` | Hosts der Instanz |
 | `SITE_NAME` (Alias `ORGANIZATION_NAME`) | Name des Vereins/Anbieters (Titel, Header, E-Mail-Betreff) |
+| `ATTENDANCE_ROLES_DEFAULT` | `1` (Standard) oder `0` - Voreinstellung für neue Veranstaltungen, ob die Anmeldung nach Mitglied/Nichtmitglied fragt |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Datenbank-Zugang |
 | `EMAIL_BACKEND_MODE` | `console` (Dev) oder `smtp` (Produktion) + `EMAIL_*` |
 | `DEFAULT_FROM_EMAIL` | Absender der Systemmails |
@@ -68,10 +69,23 @@ wird ohne den Namen protokolliert. Ideen, Fragen, Kommentare, Planungseinträge
 und Absagen zeigen weiterhin den Anzeigenamen. In den Detailmasken des
 Django-Admins sind die Daten für Superuser einsehbar.
 
+## Mitglieder und Nichtmitglieder
+
+Pro Veranstaltung lässt sich unter „Weitere Optionen“ einstellen, ob die Anmeldung
+einen **Status** (Mitglied/Nichtmitglied) abfragt (standardmäßig ja). Ist die Option
+abgeschaltet, entfallen Status und „Eingeladen durch“: Die Anmeldung fragt nur noch
+Namen, Anwesenheitstage und Kommentar ab, die Anwesenheitsliste zeigt alle Personen
+in einer Liste (ohne Zählung nach Mitgliedern und Nichtmitgliedern) und der
+Excel-Export hat keine Status-Spalte. Bereits gespeicherte Angaben bleiben erhalten
+und erscheinen wieder, sobald die Option eingeschaltet wird. Für Instanzen, die
+grundsätzlich keine Mitglieder führen, setzt `ATTENDANCE_ROLES_DEFAULT=0` die
+Voreinstellung für neu angelegte Veranstaltungen; bestehende Veranstaltungen
+werden weiterhin je Veranstaltung umgestellt.
+
 ## Entwicklung
 
 ```bash
-docker compose exec web python manage.py test        # Testsuite (398 Tests)
+docker compose exec web python manage.py test        # Testsuite (418 Tests)
 docker compose exec web python manage.py shell
 docker compose logs -f web                           # Login-Codes landen im Dev-Log
 ```

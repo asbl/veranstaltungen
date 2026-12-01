@@ -22,21 +22,25 @@
                 <span class="field-label">Angemeldete Person</span>
                 <strong>{% if attendance %}{% if editing_other %}{{ attendance.display_name }}{% else %}{{ user|display_name }}{% endif %}{% else %}{{ user|display_name }}{% endif %}</strong>
             </div>
+            {% if event.attendance_roles %}
             <div class="field status-field">
                 <span class="field-label">Status {% include "events/_required_badge.html" with field=form.role %}</span>
                 <div class="pill-group">{{ form.role }}</div>
                 {{ form.role.errors }}
             </div>
+            {% endif %}
             <div class="field days-field">
                 <span class="field-label">Anwesend an {% include "events/_required_badge.html" with field=form.days %}</span>
                 <div class="pill-group">{{ form.days }}</div>
                 {{ form.days.errors }}
             </div>
+            {% if event.attendance_roles %}
             <div class="field invited-by-wrapper" id="invited-by-wrapper">
                 <span class="field-label">Eingeladen durch {% include "events/_required_badge.html" with field=form.invited_by %}</span>
                 {{ form.invited_by }}
                 {{ form.invited_by.errors }}
             </div>
+            {% endif %}
             <div class="field comment-field">
                 <span class="field-label">Kommentar {% include "events/_required_badge.html" with field=form.comment %}</span>
                 {{ form.comment }}
@@ -63,7 +67,7 @@
         {% endif %}
 
         <h2 class="section-heading">Zusätzlich angemeldete Personen</h2>
-        <p class="muted">Optional: jedes weitere Familienmitglied und jeden Gast in einer eigenen Zeile eintragen. Für jede zusätzliche Person sind Name, Status und mindestens ein Anwesenheitstag erforderlich.</p>
+        <p class="muted">Optional: jedes weitere Familienmitglied und jeden Gast in einer eigenen Zeile eintragen. Für jede zusätzliche Person sind Name{% if event.attendance_roles %}, Status{% endif %} und mindestens ein Anwesenheitstag erforderlich.</p>
 
         <div class="guest-section">
         {{ formset.management_form }}
@@ -71,7 +75,7 @@
             <thead>
                 <tr>
                     <th>Name <span class="required-badge">Pflichtfeld</span></th>
-                    <th>Status <span class="required-badge">Pflichtfeld</span></th>
+                    {% if event.attendance_roles %}<th>Status <span class="required-badge">Pflichtfeld</span></th>{% endif %}
                     <th>Anwesend an <span class="required-badge">Pflichtfeld</span></th>
                     <th class="col-action"></th>
                 </tr>
@@ -85,7 +89,7 @@
                             {{ person_form.name.errors }}
                             {{ person_form.non_field_errors }}
                         </td>
-                        <td><div class="pill-group">{{ person_form.role }}</div>{{ person_form.role.errors }}</td>
+                        {% if event.attendance_roles %}<td><div class="pill-group">{{ person_form.role }}</div>{{ person_form.role.errors }}</td>{% endif %}
                         <td><div class="pill-group">{{ person_form.days }}</div>{{ person_form.days.errors }}</td>
                         <td class="col-action">
                             {% if person_form.instance.pk %}
@@ -102,7 +106,7 @@
         <template id="empty-guest-template">
             <tr class="guest-row">
                 <td>{{ formset.empty_form.name }}</td>
-                <td><div class="pill-group">{{ formset.empty_form.role }}</div></td>
+                {% if event.attendance_roles %}<td><div class="pill-group">{{ formset.empty_form.role }}</div></td>{% endif %}
                 <td><div class="pill-group">{{ formset.empty_form.days }}</div></td>
                 <td class="col-action">
                     <button type="button" class="remove-row-btn" data-remove-row title="Zeile entfernen" aria-label="Zeile entfernen">✕</button>
@@ -129,6 +133,7 @@
         (function () {
             const invitedByWrapper = document.getElementById("invited-by-wrapper");
             const roleInputs = document.querySelectorAll("input.role-select");
+            if (!invitedByWrapper) return;
 
             function updateInvitedByVisibility() {
                 const checked = document.querySelector("input.role-select:checked");

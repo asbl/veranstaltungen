@@ -4,12 +4,12 @@
     <h1>Überraschungsgast</h1>
     <div class="card">
         {% if revealed %}
-            <p>Name: <strong>{{ attendance.surprise_name }}</strong> ({{ attendance.get_role_display }})</p>
-            {% if attendance.role == "guest" and attendance.invited_by %}<p>Eingeladen durch: {{ attendance.invited_by }}</p>{% endif %}
+            <p>Name: <strong>{{ attendance.surprise_name }}</strong>{% if event.attendance_roles %} ({{ attendance.get_role_display }}){% endif %}</p>
+            {% if event.attendance_roles and attendance.role == "guest" and attendance.invited_by %}<p>Eingeladen durch: {{ attendance.invited_by }}</p>{% endif %}
             {% if attendance.comment %}<p>Kommentar: {{ attendance.comment }}</p>{% endif %}
             {% if attendance.brought_people.all %}
                 <p>Begleitung:</p>
-                <ul>{% for person in attendance.brought_people.all %}<li>{{ person.name }} ({{ person.get_role_display }})</li>{% endfor %}</ul>
+                <ul>{% for person in attendance.brought_people.all %}<li>{{ person.name }}{% if event.attendance_roles %} ({{ person.get_role_display }}){% endif %}</li>{% endfor %}</ul>
             {% endif %}
             <p class="muted">Der Name wird nur jetzt angezeigt und bleibt in allen Listen verborgen. Bitte behalte ihn für dich.</p>
         {% else %}

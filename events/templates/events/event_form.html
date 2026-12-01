@@ -45,6 +45,12 @@
                 <label for="{{ form.allow_surprise_guests.id_for_label }}">{{ form.allow_surprise_guests.label }}</label>
                 <span class="muted small">{{ form.allow_surprise_guests.help_text }}</span>
             </p>
+            {{ form.attendance_roles.errors }}
+            <p class="form-row">
+                {{ form.attendance_roles }}
+                <label for="{{ form.attendance_roles.id_for_label }}">{{ form.attendance_roles.label }}</label>
+                <span class="muted small">{{ form.attendance_roles.help_text }}</span>
+            </p>
             {{ form.feedback_url.errors }}
             <p class="form-row">
                 <label for="{{ form.feedback_url.id_for_label }}">{{ form.feedback_url.label }}</label>
