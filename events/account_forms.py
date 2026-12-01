@@ -74,6 +74,20 @@ def _has_event_code(request, code):
     return True
 
 
+def _ensure_email_address(user, email):
+    """Konten aus createsuperuser oder dem Django-Admin haben keinen
+    EmailAddress-Eintrag. Ohne ihn kann allauth die Adresse beim Eingeben des
+    Codes nicht bestätigen und verlangt zusätzlich den Bestätigungslink. Der
+    Eintrag bleibt unbestätigt, bis der zugeschickte Code eingegeben wurde."""
+    if user.email.lower() != email.lower():
+        return
+    EmailAddress.objects.get_or_create(
+        user=user,
+        email=email.lower(),
+        defaults={"primary": not EmailAddress.objects.filter(user=user, primary=True).exists()},
+    )
+
+
 def _honeypot_field():
     return forms.CharField(
         label="Bitte leer lassen",
@@ -136,7 +150,10 @@ class RequestLoginCodeOrSignupForm(RequestLoginCodeForm):
     def clean_email(self):
         _reject_bots(self.data)
         email = super().clean_email()
-        if not email or (self._user and _is_invited(self._user)):
+        if not email:
+            return email
+        if self._user and _is_invited(self._user):
+            _ensure_email_address(self._user, email)
             return email
         if not _has_event_code(context.request, self.data.get("event_code", "").strip()):
             # Nicht eingeladen: kein Konto, keine Mail, gleiche Antwort wie sonst.
@@ -144,6 +161,8 @@ class RequestLoginCodeOrSignupForm(RequestLoginCodeForm):
         elif not self._user:
             _check_signup_limits(context.request)
             self._user = self._get_or_create_user(email)
+        else:
+            _ensure_email_address(self._user, email)
         return email
 
     def clean(self):
@@ -197,6 +216,8 @@ class EventAccessLoginCodeForm(RequestLoginCodeForm):
             # Konto existiert, ist aber keine bekannte Person: neutral bleiben
             # und keinen Code verschicken (die View antwortet identisch).
             self._user = None
+        elif email and getattr(self, "_user", None):
+            _ensure_email_address(self._user, email)
         return email
 
 

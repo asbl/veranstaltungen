@@ -153,6 +153,9 @@ ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_LOGIN_BY_CODE_ENABLED = True
+# Standard wären 3 Minuten - zu knapp, wenn die Mail verzögert ankommt. Die
+# Zahl der Fehlversuche (3) und die Rate-Limits bleiben unverändert.
+ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 10 * 60
 ACCOUNT_UNIQUE_EMAIL = True
 # Wer den Bestätigungslink im selben Browser öffnet, in dem er sich registriert
 # hat, wird direkt eingeloggt statt zusätzlich noch einen Login-Code per Mail
