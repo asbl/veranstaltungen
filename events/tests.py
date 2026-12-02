@@ -12,6 +12,7 @@ from allauth.account.models import EmailAddress
 from allauth.core import context as allauth_context
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.core import mail
 from django.core.cache import cache
@@ -176,6 +177,27 @@ class SiteSettingsTests(TestCase):
         response = self.client.get(reverse("admin:events_sitesettings_change", args=[SiteSettings.load().pk]))
         self.assertContains(response, 'type="color"')
         self.assertContains(response, 'name="accent_color"')
+
+    def test_account_settings_links_to_the_accent_color_for_authorized_staff(self):
+        staff = User.objects.create_user(username="betreiber", is_staff=True)
+        member = User.objects.create_user(username="mitglied")
+        permission = Permission.objects.get(
+            content_type__app_label="events", codename="change_sitesettings"
+        )
+        member.user_permissions.add(permission)
+        settings_url = reverse("account_settings")
+        admin_url = reverse("admin:events_sitesettings_change", args=[SiteSettings.load().pk])
+        link = f'href="{admin_url}#id_accent_color"'
+
+        for user in (staff, member):
+            with self.subTest(user=user):
+                self.client.force_login(user)
+                self.assertNotContains(self.client.get(settings_url), link)
+
+        staff.user_permissions.add(permission)
+        self.client.force_login(staff)
+        self.assertContains(self.client.get(settings_url), link)
+        self.assertContains(self.client.get(admin_url), 'id="id_accent_color"')
 
     def test_base_header_uses_site_name_and_placeholder_logo(self):
         SiteSettings.objects.update_or_create(pk=1, defaults={"name": "Testverein"})

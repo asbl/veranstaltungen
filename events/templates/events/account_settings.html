@@ -8,6 +8,13 @@
         Mit Passwort und zweitem Faktor kannst du die Anmeldung absichern.
     </p>
 
+    {% if user.is_staff and perms.events.change_sitesettings %}
+        <div class="card">
+            <h2 class="section-heading">Betreiber-Einstellungen</h2>
+            <a class="btn secondary" href="{% url 'admin:events_sitesettings_change' site_settings.pk %}#id_accent_color"><i class="fa-solid fa-palette" aria-hidden="true"></i>Akzentfarbe</a>
+        </div>
+    {% endif %}
+
     <div class="card">
         <h2 class="section-heading">Passwort</h2>
         {% if has_password %}
