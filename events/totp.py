@@ -51,23 +51,31 @@ def normalize(code):
     return "".join(character for character in str(code) if character.isalnum())
 
 
-def verify(secret, code, timestamp=None, window=WINDOW):
-    """True, wenn der Code zum Secret passt (auch ±window Zeitschritte).
+def matching_step(secret, code, timestamp=None, window=WINDOW):
+    """Zeitschritt (Zähler nach RFC 6238), zu dem der Code passt, sonst None.
 
-    Vergleich ohne frühen Abbruch (hmac.compare_digest), damit die Laufzeit
-    nichts über den Code verrät.
+    Geprüft wird der aktuelle Schritt und ±window Schritte. Vergleich ohne
+    frühen Abbruch (hmac.compare_digest), damit die Laufzeit nichts über den
+    Code verrät. Der Zähler erlaubt dem Aufrufer, einen schon benutzten Code
+    abzulehnen (siehe account_auth.check_second_factor).
     """
     if not secret:
-        return False
+        return None
     entered = normalize(code)
     if len(entered) != DIGITS or not entered.isdigit():
-        return False
+        return None
     now = time.time() if timestamp is None else timestamp
-    matched = False
-    for step in range(-window, window + 1):
-        candidate = code_at(secret, now + step * PERIOD)
-        matched |= hmac.compare_digest(candidate, entered)
+    matched = None
+    for offset in range(-window, window + 1):
+        moment = now + offset * PERIOD
+        if hmac.compare_digest(code_at(secret, moment), entered) and matched is None:
+            matched = int(moment // PERIOD)
     return matched
+
+
+def verify(secret, code, timestamp=None, window=WINDOW):
+    """True, wenn der Code zum Secret passt (auch ±window Zeitschritte)."""
+    return matching_step(secret, code, timestamp, window) is not None
 
 
 def provisioning_uri(secret, account_name, issuer):

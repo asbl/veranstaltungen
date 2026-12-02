@@ -55,6 +55,11 @@ class TotpTests(SimpleTestCase):
         self.assertTrue(totp.verify(SECRET, totp.code_at(SECRET, now - 30)))
         self.assertFalse(totp.verify(SECRET, totp.code_at(SECRET, now - 300)))
 
+    def test_matching_step_names_the_counter(self):
+        self.assertEqual(totp.matching_step(SECRET, totp.code_at(SECRET, 3000), timestamp=3000), 100)
+        self.assertEqual(totp.matching_step(SECRET, totp.code_at(SECRET, 2970), timestamp=3000), 99)
+        self.assertIsNone(totp.matching_step(SECRET, totp.code_at(SECRET, 2700), timestamp=3000))
+
     def test_verify_ignores_spaces_and_rejects_junk(self):
         now = time.time()
         code = totp.code_at(SECRET, now)
@@ -249,6 +254,22 @@ class SecondFactorTests(TestCase):
         response = c.post(self.verify_url, {"code": totp.code_at(SECRET)})
         self.assertEqual(response["Location"], "/")
         self.assertEqual(c.get("/").status_code, 200)
+
+    def test_a_used_code_is_not_accepted_a_second_time(self):
+        """Abgefangene oder mitgelesene Codes dürfen nicht nachgespielt werden."""
+        enable_second_factor(self.user)
+        code = totp.code_at(SECRET)
+        first = client()
+        self.login(first)
+        self.assertEqual(first.post(self.verify_url, {"code": code})["Location"], "/")
+        second = client()
+        self.login(second)
+        response = second.post(self.verify_url, {"code": code})
+        self.assertContains(response, "falsch oder abgelaufen")
+        # Auch ein älterer, noch im Fenster liegender Code gilt danach nicht mehr.
+        response = second.post(self.verify_url, {"code": totp.code_at(SECRET, time.time() - 30)})
+        self.assertContains(response, "falsch oder abgelaufen")
+        self.assertIn(self.verify_url, second.get("/")["Location"])
 
     def test_wrong_code_keeps_the_gate_closed(self):
         enable_second_factor(self.user)
@@ -473,6 +494,15 @@ class PasswordLoginFormTests(TestCase):
         form = PasswordLoginForm(data={"login": "formular@example.com", "password": PASSWORD})
         self.assertTrue(form.is_valid())
         self.assertEqual(form.user.email, "formular@example.com")
+
+
+    def test_account_without_password_is_rejected_like_an_unknown_one(self):
+        make_user("ohne@example.com")
+        form = PasswordLoginForm(data={"login": "ohne@example.com", "password": PASSWORD})
+        self.assertFalse(form.is_valid())
+        self.assertIsNone(form.user)
+        form = PasswordLoginForm(data={"login": "niemand@example.com", "password": PASSWORD})
+        self.assertFalse(form.is_valid())
 
 
 def account_views_secret_key():

@@ -135,6 +135,26 @@ def clear_login_failures(email, ip):
     cache.delete(_login_failure_key(email, ip))
 
 
+def _totp_step_key(user):
+    return f"second-factor-last-step:{user.pk}"
+
+
+def consume_totp_step(user, step):
+    """Jeder App-Code gilt nur einmal.
+
+    Ohne diese Sperre bliebe ein abgefangener oder über die Schulter
+    gelesener Code bis zu 90 Sekunden (aktueller Schritt ±1) wiederholt
+    gültig. Gemerkt wird der zuletzt angenommene Zeitschritt; dieser und
+    alle früheren werden danach abgelehnt.
+    """
+    key = _totp_step_key(user)
+    last = cache.get(key)
+    if last is not None and step <= last:
+        return False
+    cache.set(key, step, (2 * totp.WINDOW + 2) * totp.PERIOD)
+    return True
+
+
 def check_second_factor(user, raw_code):
     """Prüft Code oder Wiederherstellungscode.
 
@@ -149,8 +169,9 @@ def check_second_factor(user, raw_code):
     entered = totp.normalize(raw_code)
     if not entered:
         return None
-    if totp.verify(profile.totp_secret, entered):
-        return "totp"
+    step = totp.matching_step(profile.totp_secret, entered)
+    if step is not None:
+        return "totp" if consume_totp_step(user, step) else None
     with transaction.atomic():
         locked = UserProfile.objects.select_for_update().filter(pk=profile.pk).first()
         if locked is None:

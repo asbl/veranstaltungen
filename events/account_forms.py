@@ -10,6 +10,7 @@ from allauth.core import context, ratelimit
 from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
@@ -394,7 +395,18 @@ class PasswordLoginForm(forms.Form):
 
     @staticmethod
     def _find_user(email, password):
-        for user in filter_users_by_email(email, is_active=True, prefer_verified=True):
+        users = [
+            user
+            for user in filter_users_by_email(email, is_active=True, prefer_verified=True)
+            if user.has_usable_password()
+        ]
+        if not users:
+            # Gleiche Rechenzeit wie bei einem echten Vergleich, damit die
+            # Antwortzeit nicht verrät, ob es zur Adresse ein Konto mit
+            # Passwort gibt (wie Djangos ModelBackend).
+            make_password(password)
+            return None
+        for user in users:
             if user.check_password(password):
                 return user
         return None

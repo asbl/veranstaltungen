@@ -146,7 +146,10 @@ def account_settings(request):
                 return redirect("account_settings")
             if account_auth.too_many_failures(user):
                 code_form.add_error("code", "Zu viele Fehlversuche. Bitte warte 15 Minuten.")
-            elif code_form.is_valid() and totp.verify(secret, code_form.cleaned_data["code"]):
+            elif code_form.is_valid() and (
+                (step := totp.matching_step(secret, code_form.cleaned_data["code"])) is not None
+            ):
+                account_auth.consume_totp_step(user, step)
                 fresh_recovery_codes = account_auth.enable_second_factor(user, secret)
                 request.session.pop(PENDING_SECRET_KEY, None)
                 pending_secret = None
