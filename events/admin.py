@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django import forms
 
+from .forms import OptionalAccentColorInput
 from .models import (
     LOGIN_MODE_BOTH,
     Answer,
@@ -59,6 +60,7 @@ class EventAdminForm(forms.ModelForm):
     class Meta:
         model = Event
         exclude = ["access_password_hash"]
+        widgets = {"accent_color": OptionalAccentColorInput}
 
     def clean(self):
         cleaned = super().clean()

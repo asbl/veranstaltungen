@@ -55,6 +55,15 @@ class Event(models.Model):
     title = models.CharField("Titel", max_length=200)
     description = models.TextField("Beschreibung", blank=True)
     location = models.CharField("Ort", max_length=200, blank=True)
+    accent_color = models.CharField(
+        "Akzentfarbe",
+        max_length=7,
+        blank=True,
+        default="",
+        db_default="",
+        validators=[theme.validate_accent_color],
+        help_text="Leer lassen, um die Akzentfarbe der Website zu übernehmen.",
+    )
     access_password_hash = models.CharField(
         "Zugangspasswort (gehasht)",
         max_length=128,
@@ -132,6 +141,24 @@ class Event(models.Model):
 
     def __str__(self):
         return self.title
+
+    def clean(self):
+        super().clean()
+        color = self.accent_color_css
+        if color:
+            self.accent_color = color
+
+    @property
+    def accent_color_css(self):
+        try:
+            return theme.normalize(self.accent_color)
+        except theme.InvalidAccentColor:
+            return ""
+
+    @property
+    def on_accent(self):
+        color = self.accent_color_css
+        return theme.on_accent(color) if color else ""
 
     def can_manage(self, user):
         """Admin (superuser) or Orga (creator/editors) — full edit rights on

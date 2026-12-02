@@ -13,6 +13,12 @@
         {{ form.description.errors }}
         <label for="{{ form.description.id_for_label }}">{{ form.description.label }} {% include "events/_required_badge.html" with field=form.description %}</label>
         {% include "events/_simple_editor_field.html" with field=form.description %}
+        {{ form.accent_color.errors }}
+        <p class="form-row">
+            <label for="{{ form.accent_color.id_for_label }}">{{ form.accent_color.label }}</label>
+            {{ form.accent_color }}
+            <span class="muted small" id="{{ form.accent_color.auto_id }}_helptext">{{ form.accent_color.help_text }}</span>
+        </p>
         {{ form.access_password.errors }}
         <p class="form-row">
             <label for="{{ form.access_password.id_for_label }}">{{ form.access_password.label }} {% include "events/_required_badge.html" with field=form.access_password %}</label>
@@ -157,6 +163,7 @@
     </form>
 {% endblock %}
 {% block extra_js %}
+    {{ form.media.js }}
     <script src="{% static 'events/js/list-settings.js' %}"></script>
     <script src="{% static 'events/js/simple-editor.js' %}"></script>
     <script>

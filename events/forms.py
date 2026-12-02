@@ -37,6 +37,19 @@ class UserDisplayChoiceField(forms.ModelMultipleChoiceField):
         return name if name == obj.username else f"{name} ({obj.username})"
 
 
+class OptionalAccentColorInput(forms.TextInput):
+    class Media:
+        js = ("events/js/optional-accent-color.js",)
+
+    def __init__(self):
+        super().__init__(attrs={
+            "placeholder": "#1f5f96",
+            "size": 8,
+            "spellcheck": "false",
+            "data-optional-accent-color": "",
+        })
+
+
 class EventForm(forms.ModelForm):
     list_order = forms.CharField(required=False, widget=forms.HiddenInput)
     lists_configured = forms.BooleanField(required=False, widget=forms.HiddenInput, initial=True)
@@ -63,7 +76,8 @@ class EventForm(forms.ModelForm):
 
     class Meta:
         model = Event
-        fields = ["title", "description", "location", "planning_enabled", "allow_known_persons_signup", "auto_readonly", "allow_surprise_guests", "attendance_roles", "feedback_url"]
+        fields = ["title", "description", "location", "accent_color", "planning_enabled", "allow_known_persons_signup", "auto_readonly", "allow_surprise_guests", "attendance_roles", "feedback_url"]
+        widgets = {"accent_color": OptionalAccentColorInput}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

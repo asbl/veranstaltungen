@@ -6,7 +6,7 @@
   das kurze Kommentarzeichen von Django gilt nur fuer eine Zeile, mehrzeilig
   stand der Text am 02.12.2026 als Rohtext auf der Seite.
 {% endcomment %}
-<html lang="de" style="--color-accent: {{ site_settings.accent_color_css|default:"#009a38" }}; --color-on-accent: {{ site_settings.on_accent|default:"#ffffff" }};">
+<html lang="de" style="--color-accent: {% firstof event.accent_color_css site_settings.accent_color_css '#009a38' %}; --color-on-accent: {% firstof event.on_accent site_settings.on_accent '#ffffff' %};">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

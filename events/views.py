@@ -1408,7 +1408,7 @@ def potluck_claim_create(request, item_id):
             return _event_detail_anchor(item.event_id, f"potluck-{item.pk}")
     else:
         form = PotluckClaimForm()
-    return render(request, "events/potluck_claim_form.html", {"item": item, "form": form})
+    return render(request, "events/potluck_claim_form.html", {"event": item.event, "item": item, "form": form})
 
 
 def _potluck_people(event):

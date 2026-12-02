@@ -338,6 +338,53 @@ class SiteSettingsTests(TestCase):
             self.assertEqual(response["Cache-Control"], "public, max-age=3600")
 
 
+class EventAccentColorTests(TestCase):
+    def setUp(self):
+        SiteSettings.objects.update_or_create(pk=1, defaults={"accent_color": "#1f5f96"})
+        self.organizer = User.objects.create_user(username="orga-farbe")
+        self.client.force_login(self.organizer)
+
+    def test_organizer_can_set_and_clear_the_accent_color(self):
+        create = reverse("events:event_create")
+        self.assertContains(self.client.get(create), "optional-accent-color")
+        data = {
+            "title": "Spieleabend",
+            "planning_enabled": "on",
+            "days-TOTAL_FORMS": "0",
+            "days-INITIAL_FORMS": "0",
+        }
+        response = self.client.post(create, {**data, "access_password": "Einladung", "accent_color": "#DB7"})
+        event = Event.objects.get()
+        detail = reverse("events:event_detail", args=[event.pk])
+        self.assertRedirects(response, detail)
+        self.assertEqual(event.accent_color, "#ddbb77")
+        self.assertContains(self.client.get(detail), "--color-accent: #ddbb77; --color-on-accent: #1c1c1c")
+
+        edit = reverse("events:event_edit", args=[event.pk])
+        response = self.client.post(edit, {**data, "accent_color": "red"})
+        self.assertIn("accent_color", response.context["form"].errors)
+        event.refresh_from_db()
+        self.assertEqual(event.accent_color, "#ddbb77")
+
+        self.assertRedirects(self.client.post(edit, {**data, "accent_color": ""}), detail)
+        event.refresh_from_db()
+        self.assertEqual(event.accent_color, "")
+        self.assertContains(self.client.get(detail), "--color-accent: #1f5f96")
+
+    def test_event_subpages_and_print_use_the_event_accent(self):
+        event = Event.objects.create(title="Spieleabend", accent_color="#8a1746", created_by=self.organizer)
+        item = PotluckItem.objects.create(event=event, title="Kuchen")
+        claim = reverse("events:potluck_claim_create", args=[item.pk])
+        print_url = reverse("events:potluck_print", args=[event.pk])
+        self.assertContains(self.client.get(claim), "--color-accent: #8a1746")
+        self.assertContains(self.client.get(print_url), "--green: #8a1746")
+        self.assertContains(self.client.get(reverse("events:event_list")), "--color-accent: #1f5f96")
+
+        Event.objects.filter(pk=event.pk).update(accent_color="defekt")
+        self.assertContains(self.client.get(claim), "--color-accent: #1f5f96")
+        self.assertContains(self.client.get(print_url), "--green: #1f5f96")
+
+
 class UserProfilePopupTests(SimpleTestCase):
     class RelatedList:
         def __init__(self, values):
@@ -4065,5 +4112,7 @@ class EventPasswordRequiredTests(TestCase):
         response = client.post("/admin/events/event/add/", data)
         self.assertContains(response, "braucht ein Zugangspasswort")
         self.assertFalse(Event.objects.exists())
-        client.post("/admin/events/event/add/", {**data, "access_password": "geheim"})
-        self.assertTrue(Event.objects.get().check_access_password("geheim"))
+        client.post("/admin/events/event/add/", {**data, "access_password": "geheim", "accent_color": "#0A8"})
+        event = Event.objects.get()
+        self.assertTrue(event.check_access_password("geheim"))
+        self.assertEqual(event.accent_color, "#00aa88")
