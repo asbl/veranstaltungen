@@ -2,7 +2,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.signals import user_logged_in
 from django.db import transaction
-from django.db.models.signals import post_delete, pre_save
+from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 from .account_forms import REMEMBER_SESSION_KEY
 from .models import ListAttachment
@@ -23,6 +23,28 @@ def lowercase_account_email(sender, instance, **kwargs):
     """allauth sucht Adressen nur klein geschrieben; sonst käme bei Konten aus
     createsuperuser oder dem Django-Admin nie ein Anmeldecode an."""
     instance.email = (instance.email or "").lower()
+    instance._previous_email = None
+    if instance.pk and not kwargs.get("raw"):
+        instance._previous_email = sender.objects.filter(pk=instance.pk).values_list("email", flat=True).first()
+
+
+@receiver(post_save, sender=get_user_model())
+def replace_login_addresses(sender, instance, created, raw=False, **kwargs):
+    """Ein Konto, eine Anmeldeadresse: Ändert sich die Kontoadresse (etwa im
+    Django-Admin), führt die alte nicht mehr ins Konto. Sonst behielte, wer
+    das alte Postfach hat, den Zugang. Die neue Adresse gilt erst nach dem
+    ersten Code als bestätigt."""
+    previous = getattr(instance, "_previous_email", None)
+    if created or raw or previous is None or previous == instance.email:
+        return
+    from allauth.account.models import EmailAddress
+
+    EmailAddress.objects.filter(user=instance).exclude(email__iexact=instance.email).delete()
+    if instance.email:
+        address, _ = EmailAddress.objects.get_or_create(user=instance, email=instance.email)
+        if not address.primary:
+            address.primary = True
+            address.save(update_fields=["primary"])
 
 
 @receiver(post_delete, sender=ListAttachment)

@@ -74,6 +74,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    # Neue Code-Anfrage verwirft eine offene (Tippfehler in der Adresse).
+    "events.middleware.RestartLoginMiddleware",
     # Nach der Authentifizierung: Konten mit zweitem Faktor kommen ohne
     # Code-Eingabe an keiner Seite vorbei (auch nicht am Django-Admin).
     "events.middleware.SecondFactorMiddleware",

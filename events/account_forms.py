@@ -90,9 +90,9 @@ def _ensure_email_address(user, email):
     """Konten aus createsuperuser oder dem Django-Admin haben keinen
     EmailAddress-Eintrag. Ohne ihn kann allauth die Adresse beim Eingeben des
     Codes nicht bestätigen und verlangt zusätzlich den Bestätigungslink. Der
-    Eintrag bleibt unbestätigt, bis der zugeschickte Code eingegeben wurde."""
-    if user.email.lower() != email.lower():
-        return
+    Eintrag bleibt unbestätigt, bis der zugeschickte Code eingegeben wurde.
+    allauth findet das Konto nur über diese Adresse (Kontoadresse oder
+    vorhandener Eintrag), daher braucht es keine weitere Prüfung."""
     EmailAddress.objects.get_or_create(
         user=user,
         email=email.lower(),
@@ -322,19 +322,22 @@ def prune_unconfirmed_accounts(days=7):
     """Löscht Konten, die RequestLoginCodeOrSignupForm beim Anfordern eines
     Anmeldecodes für eine unbekannte Adresse automatisch angelegt hat, bei
     denen aber nie der zugeschickte Code eingegeben wurde (siehe
-    prune_unconfirmed_accounts-Management-Command). Ohne bestätigte
-    E-Mail-Adresse konnte sich so ein Konto nie einloggen und hat daher
-    garantiert keine Daten angelegt - das Löschen ist also unbedenklich.
+    prune_unconfirmed_accounts-Management-Command).
+
+    Gelöscht wird nur, was sich nie angemeldet hat und mit keiner
+    Veranstaltung verbunden ist (siehe _is_invited). Im Django-Admin
+    angelegte oder geänderte Konten tragen oft schon Anmeldungen, ohne dass
+    ihre Adresse bestätigt ist - sie bleiben erhalten.
     Gibt die Anzahl der gelöschten Konten zurück."""
     cutoff = timezone.now() - timedelta(days=days)
     candidates = (
         get_user_model()
-        .objects.filter(date_joined__lt=cutoff, is_staff=False, is_superuser=False)
+        .objects.filter(date_joined__lt=cutoff, last_login__isnull=True, is_staff=False, is_superuser=False)
         .exclude(pk__in=EmailAddress.objects.filter(verified=True).values("user_id"))
     )
-    count = candidates.count()
-    candidates.delete()
-    return count
+    doomed = [user.pk for user in candidates if not _is_invited(user)]
+    get_user_model().objects.filter(pk__in=doomed).delete()
+    return len(doomed)
 
 
 def _client_ip(request):

@@ -1,5 +1,6 @@
 import re
 import time
+from datetime import timedelta
 from unittest import mock
 
 from allauth.account.models import EmailAddress
@@ -8,8 +9,10 @@ from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import Event
+from .account_forms import prune_unconfirmed_accounts
+from .models import Attendance, Event
 
 CODE = r"^([A-Z0-9]+(?:-[A-Z0-9]+)+)$"
 
@@ -51,12 +54,71 @@ class OneCodeLoginTests(TestCase):
         self._login("chef@example.org")
         self._assert_logged_in(user, "chef@example.org")
 
-    def test_account_email_changed_in_admin(self):
+    def test_account_without_matching_address_entry(self):
         user = self._admin()
         EmailAddress.objects.create(user=user, email="alt@example.org", verified=True, primary=True)
         self._login("chef@example.org")
         self._assert_logged_in(user, "chef@example.org")
-        self.assertTrue(EmailAddress.objects.get(user=user, email="alt@example.org").primary)
+
+    def test_changing_the_address_in_admin_retires_the_old_one(self):
+        user = self._admin("alt@example.org")
+        EmailAddress.objects.create(user=user, email="alt@example.org", verified=True, primary=True)
+        self.client.force_login(user)
+        page = self.client.get(reverse("admin:auth_user_change", args=[user.pk]), secure=True)
+        data = {k: v for k, v in page.context["adminform"].form.initial.items() if v is not None and k != "password"}
+        data.update(email="Neu@example.org", date_joined_0="2026-12-01", date_joined_1="10:00:00",
+                    last_login_0="", last_login_1="", groups=[], user_permissions=[])
+        response = self.client.post(reverse("admin:auth_user_change", args=[user.pk]), data, secure=True)
+        self.assertEqual(response.status_code, 302, getattr(response, "context", None) and response.context["adminform"].form.errors)
+        self.client.logout()
+        user.refresh_from_db()
+        self.assertEqual(user.email, "neu@example.org")
+        self.assertEqual(list(EmailAddress.objects.filter(user=user).values_list("email", "verified", "primary")),
+                         [("neu@example.org", False, True)])
+        self.client.post(reverse("account_login"), {"login": "alt@example.org"}, secure=True)
+        self.assertEqual(len(mail.outbox), 0)
+        self._login("neu@example.org")
+        self._assert_logged_in(user, "neu@example.org")
+
+    def test_typo_in_address_can_be_corrected_in_same_browser(self):
+        user = self._admin()
+        for path, field in ((reverse("account_login"), "login"), (reverse("account_request_login_code"), "email")):
+            mail.outbox.clear()
+            self.client.post(path, {field: "tippfehler@example.org"}, secure=True)
+            self.assertEqual(self.client.get(path, secure=True).status_code, 200)
+            self.client.post(path, {field: "chef@example.org"}, secure=True)
+            self.assertEqual(len(mail.outbox), 1)
+        response = self.client.post(reverse("account_confirm_login_code"), {"code": re.search(CODE, mail.outbox[0].body, re.M).group(1)}, secure=True)
+        self.assertEqual(self.client.session.get("_auth_user_id"), str(user.pk), response)
+
+    def test_new_request_invalidates_the_previous_code(self):
+        self._admin()
+        self.client.post(reverse("account_login"), {"login": "chef@example.org"}, secure=True)
+        first = re.search(CODE, mail.outbox[0].body, re.M).group(1)
+        self.client.get(reverse("account_login"), secure=True)
+        self.client.post(reverse("account_confirm_login_code"), {"code": first}, secure=True)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_saving_other_fields_keeps_addresses(self):
+        user = self._admin()
+        EmailAddress.objects.create(user=user, email="zweit@example.org", verified=True)
+        user.first_name = "Chef"
+        user.save()
+        self.assertEqual(EmailAddress.objects.filter(user=user).count(), 1)
+
+    def test_event_page_code_request_confirms_with_one_code(self):
+        event = Event(title="Fest", allow_known_persons_signup=True)
+        event.set_access_password("geheim")
+        event.save()
+        user = get_user_model().objects.create_user("stamm", "stamm@example.org")
+        with mock.patch("events.account_forms.is_known_person", return_value=True):
+            sent = self.client.post(reverse("events:event_access_code_request", args=[event.pk]),
+                                    {"email": "stamm@example.org"}, secure=True)
+        code = re.search(CODE, mail.outbox[0].body, re.M).group(1)
+        response = self.client.post(sent["Location"], {"code": code}, secure=True)
+        self.assertEqual(response["Location"], reverse("events:event_detail", args=[event.pk]))
+        self._assert_logged_in(user, "stamm@example.org")
+
 
     def test_unverified_email_address(self):
         user = self._admin()
@@ -98,3 +160,26 @@ class OneCodeLoginTests(TestCase):
         user = get_user_model().objects.create_user("gast", "gast@example.org")
         self._login("gast@example.org", event_code="geheim")
         self._assert_logged_in(user, "gast@example.org")
+
+
+class PruneKeepsRealAccountsTests(TestCase):
+    def _old(self, name, **fields):
+        user = get_user_model().objects.create_user(name, f"{name}@example.org", **fields)
+        get_user_model().objects.filter(pk=user.pk).update(date_joined=timezone.now() - timedelta(days=30))
+        return user
+
+    def test_account_with_attendance_is_kept(self):
+        event = Event(title="Fest")
+        event.set_access_password("geheim")
+        event.save()
+        Attendance.objects.create(event=event, user=self._old("dabei"))
+        self.assertEqual(prune_unconfirmed_accounts(), 0)
+        self.assertEqual(Attendance.objects.count(), 1)
+
+    def test_account_that_logged_in_is_kept(self):
+        self._old("aktiv", last_login=timezone.now())
+        self.assertEqual(prune_unconfirmed_accounts(), 0)
+
+    def test_ghost_account_is_still_removed(self):
+        self._old("geist")
+        self.assertEqual(prune_unconfirmed_accounts(), 1)

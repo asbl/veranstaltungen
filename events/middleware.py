@@ -94,3 +94,36 @@ class SecondFactorMiddleware:
         if request.path.startswith(settings.STATIC_URL) or request.path.startswith("/static/"):
             return True
         return request.path.startswith(self.ALLOWED_PATHS)
+
+
+class RestartLoginMiddleware:
+    """Wer die Anmeldeseite erneut aufruft, fängt neu an.
+
+    allauth leitet sonst jeden Aufruf von /accounts/login/ und
+    /accounts/login/code/ auf die Code-Eingabe um, solange eine Code-Anfrage
+    offen ist - auch nach einem Tippfehler in der Adresse oder wenn beim
+    ersten Mal der Veranstaltungscode fehlte. Bis zum Ablauf des Codes käme
+    man im selben Browser nicht mehr an das Formular, und eine zweite Anfrage
+    verschickte keinen Code. Hier wird die offene Anfrage verworfen; ein
+    schon verschickter Code gilt danach nicht mehr.
+    """
+
+    URL_NAMES = {"account_login", "account_request_login_code"}
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        match = getattr(request, "resolver_match", None)
+        if not match or match.url_name not in self.URL_NAMES or request.user.is_authenticated:
+            return None
+        from allauth.account.internal.stagekit import clear_login, get_pending_stage
+        from allauth.account.stages import LoginByCodeStage
+
+        stage = get_pending_stage(request)
+        if stage is not None and stage.key == LoginByCodeStage.key:
+            clear_login(request)
+        return None
