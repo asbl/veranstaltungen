@@ -108,6 +108,50 @@ class AttendanceRolesTests(TestCase):
         self.assertNotIn("role", form.fields)
         self.assertNotIn("invited_by", form.fields)
 
+    def test_single_day_is_hidden_and_assigned_to_the_attendee_and_guests(self):
+        self.switch_off()
+        url = reverse("events:attendance_rsvp", args=[self.event.pk])
+        page = self.client.get(url)
+        self.assertNotContains(page, 'name="days"')
+        self.assertNotContains(page, 'name="brought_people-0-days"')
+        self.assertNotContains(page, 'name="brought_people-__prefix__-days"')
+        self.assertContains(page, "Optional: Weitere Gäste/Familienmitglieder")
+        self.assertNotContains(page, "trägst du unten jeweils als eigene Person ein")
+
+        response = self.client.post(url, {
+            "brought_people-TOTAL_FORMS": "2",
+            "brought_people-INITIAL_FORMS": "0",
+            "brought_people-1-name": "Begleitung",
+        })
+
+        self.assertRedirects(response, self.detail + "#attendance-section")
+        attendance = Attendance.objects.get(event=self.event, user=self.orga)
+        self.assertEqual(list(attendance.days.all()), [self.day])
+        self.assertEqual(list(attendance.brought_people.get().days.all()), [self.day])
+
+    def test_single_day_is_assigned_when_editing_a_guest_with_no_saved_day(self):
+        self.switch_off()
+        attendance = self.announce()
+        person = attendance.brought_people.create(name="Begleitung")
+        url = reverse("events:attendance_edit", args=[attendance.pk])
+
+        response = self.client.post(url, {
+            "brought_people-TOTAL_FORMS": "1",
+            "brought_people-INITIAL_FORMS": "1",
+            "brought_people-0-id": str(person.pk),
+            "brought_people-0-name": person.name,
+        })
+
+        self.assertRedirects(response, self.detail + "#attendance-section")
+        self.assertEqual(list(person.days.all()), [self.day])
+
+    def test_multiple_days_stay_visible_for_the_attendee_and_guests(self):
+        EventDay.objects.create(event=self.event, date=date(2030, 5, 2))
+        page = self.client.get(reverse("events:attendance_rsvp", args=[self.event.pk]))
+        self.assertContains(page, 'name="days"')
+        self.assertContains(page, 'name="brought_people-0-days"')
+        self.assertContains(page, 'name="brought_people-__prefix__-days"')
+
     def test_rsvp_without_roles_accepts_a_signup_without_status(self):
         self.switch_off()
         response = self.client.post(

@@ -14,7 +14,7 @@
             {% if editing_other %}
                 Der persönliche Anzeigename wird zentral im Profil dieses Accounts verwaltet.
             {% else %}
-                Du meldest dich selbst als <strong>{{ user|display_name }}</strong> an. Weitere Familienmitglieder oder Gäste trägst du unten jeweils als eigene Person ein.
+                Du meldest dich selbst als <strong>{{ user|display_name }}</strong> an.
             {% endif %}
         </p>
         <div class="attendee-row main-row">
@@ -29,11 +29,13 @@
                 {{ form.role.errors }}
             </div>
             {% endif %}
+            {% if not form.days.field.single_day_id %}
             <div class="field days-field">
                 <span class="field-label">Anwesend an {% include "events/_required_badge.html" with field=form.days %}</span>
                 <div class="pill-group">{{ form.days }}</div>
                 {{ form.days.errors }}
             </div>
+            {% endif %}
             {% if event.attendance_roles %}
             <div class="field invited-by-wrapper" id="invited-by-wrapper">
                 <span class="field-label">Eingeladen durch {% include "events/_required_badge.html" with field=form.invited_by %}</span>
@@ -51,8 +53,10 @@
         {% if form.is_surprise %}
         <div class="surprise-guest-fields">
             <p class="form-row">
-                {{ form.is_surprise }}
-                <label for="{{ form.is_surprise.id_for_label }}"><i class="fa-solid fa-gift" aria-hidden="true"></i> {{ form.is_surprise.label }}</label>
+                <label class="surprise-guest-toggle" for="{{ form.is_surprise.id_for_label }}">
+                    {{ form.is_surprise }}
+                    <span><i class="fa-solid fa-gift" aria-hidden="true"></i> {{ form.is_surprise.label }}</span>
+                </label>
             </p>
             {{ form.is_surprise.errors }}
             <div id="surprise-guest-details">
@@ -67,7 +71,7 @@
         {% endif %}
 
         <h2 class="section-heading">Zusätzlich angemeldete Personen</h2>
-        <p class="muted">Optional: jedes weitere Familienmitglied und jeden Gast in einer eigenen Zeile eintragen. Für jede zusätzliche Person sind Name{% if event.attendance_roles %}, Status{% endif %} und mindestens ein Anwesenheitstag erforderlich.</p>
+        <p class="muted">Optional: Weitere Gäste/Familienmitglieder</p>
 
         <div class="guest-section">
         {{ formset.management_form }}
@@ -76,7 +80,7 @@
                 <tr>
                     <th>Name <span class="required-badge">Pflichtfeld</span></th>
                     {% if event.attendance_roles %}<th>Status <span class="required-badge">Pflichtfeld</span></th>{% endif %}
-                    <th>Anwesend an <span class="required-badge">Pflichtfeld</span></th>
+                    {% if not form.days.field.single_day_id %}<th>Anwesend an <span class="required-badge">Pflichtfeld</span></th>{% endif %}
                     <th class="col-action"></th>
                 </tr>
             </thead>
@@ -90,7 +94,7 @@
                             {{ person_form.non_field_errors }}
                         </td>
                         {% if event.attendance_roles %}<td><div class="pill-group">{{ person_form.role }}</div>{{ person_form.role.errors }}</td>{% endif %}
-                        <td><div class="pill-group">{{ person_form.days }}</div>{{ person_form.days.errors }}</td>
+                        {% if not form.days.field.single_day_id %}<td><div class="pill-group">{{ person_form.days }}</div>{{ person_form.days.errors }}</td>{% endif %}
                         <td class="col-action">
                             {% if person_form.instance.pk %}
                                 <label class="delete-field">{{ person_form.DELETE }} entfernen</label>
@@ -107,7 +111,7 @@
             <tr class="guest-row">
                 <td>{{ formset.empty_form.name }}</td>
                 {% if event.attendance_roles %}<td><div class="pill-group">{{ formset.empty_form.role }}</div></td>{% endif %}
-                <td><div class="pill-group">{{ formset.empty_form.days }}</div></td>
+                {% if not form.days.field.single_day_id %}<td><div class="pill-group">{{ formset.empty_form.days }}</div></td>{% endif %}
                 <td class="col-action">
                     <button type="button" class="remove-row-btn" data-remove-row title="Zeile entfernen" aria-label="Zeile entfernen">✕</button>
                 </td>

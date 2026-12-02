@@ -1060,6 +1060,14 @@ input[type="checkbox"], input[type="radio"] {
   margin-top: 1.75rem;
 }
 
+.form-row .surprise-guest-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  cursor: pointer;
+}
+
 .attendee-row {
   position: relative;
   display: flex;

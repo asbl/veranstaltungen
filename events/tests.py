@@ -439,7 +439,7 @@ class UserProfilePopupTests(SimpleTestCase):
             ),
         )
 
-        profile = _event_user_profiles(event)[str(user_id)]
+        profile = _event_user_profiles(event, ("potluck", "games", "duties"))[str(user_id)]
 
         self.assertEqual(profile["potluck"], ["2 × Salat (vegan)"])
         self.assertEqual(profile["games"], ["Catan"])
@@ -469,6 +469,30 @@ class EventSectionNavigationTests(TestCase):
             self.assertContains(response, f'href="#{section_id}"')
             self.assertContains(response, f'id="{section_id}"')
         self.assertContains(response, "events/js/event-section-nav.")
+
+    def test_profile_popup_respects_disabled_event_lists(self):
+        user = User.objects.create_user(username="mitspieler")
+        event = Event.objects.create(title="Spieleabend", created_by=user)
+        day = EventDay.objects.create(event=event, date=datetime.date(2030, 5, 1))
+        Attendance.objects.create(event=event, user=user).days.add(day)
+        game = GameEntry.objects.create(event=event, name="Testspiel", created_by=user)
+        GameBringClaim.objects.create(game=game, user=user)
+        url = reverse("events:event_detail", args=[event.pk])
+
+        response = self.client.get(url)
+        self.assertContains(response, "Mitgebrachte Spiele")
+        self.assertEqual(response.context["event_user_profiles"][str(user.pk)]["games"], ["Testspiel"])
+
+        event.list_settings = [{"key": key, "enabled": False} for key in ("games", "duties")]
+        event.save(update_fields=["list_settings"])
+        response = self.client.get(url)
+        self.assertContains(response, f'data-user-profile-id="{user.pk}"')
+        self.assertContains(response, 'data-user-profile-list="potluck"')
+        self.assertNotContains(response, 'data-user-profile-list="duties"')
+        self.assertNotContains(response, 'data-user-profile-list="games"')
+        self.assertNotContains(response, "Mitgebrachte Spiele")
+        self.assertNotContains(response, "Testspiel")
+        self.assertEqual(response.context["event_user_profiles"], {})
 
 
 class PotluckRemainingTests(TestCase):
@@ -619,6 +643,7 @@ class AttendanceEditTests(TestCase):
         self.assertEqual(list(person.days.all()), [self.day])
 
     def test_invalid_brought_person_shows_clear_warning_and_field_error(self):
+        EventDay.objects.create(event=self.event, date=self.day.date + datetime.timedelta(days=1))
         client = Client(SERVER_NAME="localhost")
         client.force_login(self.other)
         data = self._post_data(
@@ -726,6 +751,7 @@ class AttendanceEditTests(TestCase):
         self.assertFalse(self.attendance.brought_people.exists())
 
     def test_invalid_edit_does_not_partially_change_existing_brought_person(self):
+        EventDay.objects.create(event=self.event, date=self.day.date + datetime.timedelta(days=1))
         person = self.attendance.brought_people.create(name="Charlie", role="guest")
         person.days.add(self.day)
         client = Client(SERVER_NAME="localhost")

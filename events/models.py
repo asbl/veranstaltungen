@@ -49,6 +49,11 @@ class Event(models.Model):
                 for row in configured_lists(self.list_settings)
                 if row["enabled"] and (not row["planning"] or self.planning_enabled)]
 
+    @cached_property
+    def single_day_id(self):
+        day_ids = list(self.days.values_list("pk", flat=True)[:2])
+        return day_ids[0] if len(day_ids) == 1 else None
+
     @property
     def responsibilities_show_status(self):
         from .list_settings import configured_lists

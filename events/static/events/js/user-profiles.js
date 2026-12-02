@@ -6,8 +6,9 @@ document.addEventListener("DOMContentLoaded", function () {
   var profiles = JSON.parse(dataElement.textContent);
   var title = dialog.querySelector("[data-user-profile-title]");
 
-  function fillList(name, items) {
-    var list = dialog.querySelector('[data-user-profile-list="' + name + '"]');
+  var lists = dialog.querySelectorAll("[data-user-profile-list]");
+
+  function fillList(list, items) {
     list.replaceChildren();
     if (!items || items.length === 0) {
       var empty = document.createElement("li");
@@ -31,9 +32,9 @@ document.addEventListener("DOMContentLoaded", function () {
     event.preventDefault();
     var profile = profiles[link.dataset.userProfileId] || {};
     title.textContent = link.dataset.userProfileName;
-    fillList("potluck", profile.potluck);
-    fillList("games", profile.games);
-    fillList("duties", profile.duties);
+    lists.forEach(function (list) {
+      fillList(list, profile[list.dataset.userProfileList]);
+    });
     dialog.showModal();
   }, true);
 

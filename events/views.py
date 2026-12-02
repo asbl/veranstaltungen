@@ -471,7 +471,7 @@ def _tally_reactions(obj, user):
     obj.liked_by_me = user.is_authenticated and any(like.user_id == user.pk for like in obj.likes.all())
 
 
-def _event_user_profiles(event):
+def _event_user_profiles(event, enabled_keys):
     """Build the event-scoped commitments shown in the user popup.
 
     The event detail view already prefetches these relations, so this adds no
@@ -482,10 +482,10 @@ def _event_user_profiles(event):
     def profile_for(user_id):
         return profiles.setdefault(
             str(user_id),
-            {"potluck": [], "games": [], "duties": []},
+            {key: [] for key in enabled_keys},
         )
 
-    for item in event.potluck_items.all():
+    for item in event.potluck_items.all() if "potluck" in enabled_keys else ():
         for claim in item.claims.all():
             unit = getattr(item, "unit", "")
             quantity = f"{claim.quantity} {unit}" if unit else str(claim.quantity)
@@ -495,11 +495,11 @@ def _event_user_profiles(event):
             if claim.user_id:
                 profile_for(claim.user_id)["potluck"].append(text)
 
-    for game in event.games.all():
+    for game in event.games.all() if "games" in enabled_keys else ():
         for claim in game.bring_claims.all():
             profile_for(claim.user_id)["games"].append(game.name)
 
-    for duty in event.duties.all():
+    for duty in event.duties.all() if "duties" in enabled_keys else ():
         schedule = []
         if duty.day:
             schedule.append(duty.day.display_label)
@@ -857,6 +857,9 @@ def event_detail(request, pk=None, slug=None):
     my_attendance = None
     if request.user.is_authenticated:
         my_attendance = event.attendances.filter(user=request.user).first()
+    visible_lists = event.visible_lists
+    lists_by_key = {row["key"]: row for row in visible_lists}
+    profile_lists = [lists_by_key[key] for key in ("potluck", "games", "duties") if key in lists_by_key]
     context = {
         "event": event,
         "today": timezone.localdate(),
@@ -874,7 +877,9 @@ def event_detail(request, pk=None, slug=None):
         "may_write": event.can_manage(request.user) or not event.is_readonly,
         "my_attendance": my_attendance,
         "attendee_count": attendee_count,
-        "event_user_profiles": _event_user_profiles(event),
+        "visible_lists": visible_lists,
+        "profile_lists": profile_lists,
+        "event_user_profiles": _event_user_profiles(event, [row["key"] for row in profile_lists]),
         "recent_changes": recent_changes,
         "recent_change_count": recent_change_count,
         "recent_changes_limited": recent_change_count >= MAX_RECENT_EVENT_CHANGES,

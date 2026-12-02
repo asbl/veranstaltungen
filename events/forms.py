@@ -189,8 +189,28 @@ EventDayFormSet = inlineformset_factory(
 
 
 class DayChoiceField(forms.ModelMultipleChoiceField):
+    single_day_id = None
+    existing_signup = False
+
+    def configure(self, event, instance):
+        self.queryset = event.days.all()
+        self.single_day_id = event.single_day_id
+        self.existing_signup = not instance._state.adding
+
     def label_from_instance(self, obj):
         return obj.display_label
+
+    def clean(self, value):
+        if self.single_day_id is not None:
+            value = [self.single_day_id]
+        return super().clean(value)
+
+    def has_changed(self, initial, data):
+        if self.single_day_id is not None:
+            # Empty extra rows stay empty. Existing guests are saved if their
+            # old date selection no longer matches the only available day.
+            return self.existing_signup and super().has_changed(initial, [self.single_day_id])
+        return super().has_changed(initial, data)
 
 
 class DaySingleChoiceField(forms.ModelChoiceField):
@@ -227,7 +247,7 @@ class AttendanceForm(forms.ModelForm):
     def __init__(self, *args, event=None, editing_other=False, **kwargs):
         super().__init__(*args, **kwargs)
         if event is not None:
-            self.fields["days"].queryset = event.days.all()
+            self.fields["days"].configure(event, self.instance)
         # Ohne Mitglied/Nichtmitglied fragt die Anmeldung keinen Status und keine
         # einladende Person ab. Gespeicherte Angaben bleiben erhalten und wirken
         # wieder, sobald die Option eingeschaltet wird.
@@ -268,7 +288,7 @@ class BroughtPersonForm(forms.ModelForm):
     def __init__(self, *args, event=None, **kwargs):
         super().__init__(*args, **kwargs)
         if event is not None:
-            self.fields["days"].queryset = event.days.all()
+            self.fields["days"].configure(event, self.instance)
         # Wie bei der eigenen Anmeldung: ohne Mitglied/Nichtmitglied kein Status.
         if event is not None and not event.attendance_roles:
             del self.fields["role"]
