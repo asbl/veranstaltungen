@@ -1,5 +1,5 @@
 <div class="card">
-    <h2><a href="{% url 'events:event_detail' event.pk %}">{{ event.title }}</a></h2>
+    <h2><a href="{{ event.get_absolute_url }}">{{ event.title }}</a></h2>
     {% if event.location %}<p class="muted">📍 {{ event.location }}</p>{% endif %}
     <p>
         {% for day in event.days.all %}

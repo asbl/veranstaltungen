@@ -100,4 +100,5 @@ urlpatterns = [
     path("antworten/<int:answer_id>/like/", views.answer_like_toggle, name="answer_like_toggle"),
     path("fragen/<int:question_id>/reaktion/", views.question_reaction_toggle, name="question_reaction_toggle"),
     path("antworten/<int:answer_id>/reaktion/", views.answer_reaction_toggle, name="answer_reaction_toggle"),
+    path("<slug:slug>/", views.event_detail, name="event_detail_slug"),
 ]

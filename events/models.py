@@ -5,12 +5,15 @@ from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
-from django.db import IntegrityError, models, transaction
+from django.db import IntegrityError, models, router, transaction
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
-from .attachments import attachment_path, validate_attachment, CONTENT_TYPES
-from .list_settings import LISTS
+
 from . import theme
+from .attachments import attachment_path, validate_attachment, CONTENT_TYPES
+from .event_slugs import event_slug_candidates, validate_event_slug
+from .list_settings import LISTS
 
 User = settings.AUTH_USER_MODEL
 
@@ -53,6 +56,11 @@ class Event(models.Model):
 
     planning_enabled = models.BooleanField("Öffentliche Veranstaltung mit Vorab-Orga", default=False, db_default=False)
     title = models.CharField("Titel", max_length=200)
+    slug = models.SlugField(
+        "Sprechende URL", max_length=100, unique=True, null=True, blank=True,
+        validators=[validate_event_slug],
+        help_text="Nur Kleinbuchstaben, Zahlen und Bindestriche. Leer lassen, um die URL aus dem Titel zu erzeugen.",
+    )
     description = models.TextField("Beschreibung", blank=True)
     location = models.CharField("Ort", max_length=200, blank=True)
     accent_color = models.CharField(
@@ -159,6 +167,29 @@ class Event(models.Model):
     def on_accent(self):
         color = self.accent_color_css
         return theme.on_accent(color) if color else ""
+
+    def save(self, *args, **kwargs):
+        if self.slug or kwargs.get("update_fields") is not None:
+            return super().save(*args, **kwargs)
+
+        database = kwargs.get("using") or router.db_for_write(Event, instance=self)
+        other_events = Event.objects.using(database).exclude(pk=self.pk)
+        for candidate in event_slug_candidates(self.title, self._meta.get_field("slug").max_length):
+            if other_events.filter(slug=candidate).exists():
+                continue
+            self.slug = candidate
+            try:
+                with transaction.atomic(using=database):
+                    return super().save(*args, **kwargs)
+            except IntegrityError:
+                self.slug = None
+                if not other_events.filter(slug=candidate).exists():
+                    raise
+
+    def get_absolute_url(self):
+        if self.slug:
+            return reverse("events:event_detail_slug", kwargs={"slug": self.slug})
+        return reverse("events:event_detail", kwargs={"pk": self.pk})
 
     def can_manage(self, user):
         """Admin (superuser) or Orga (creator/editors) — full edit rights on

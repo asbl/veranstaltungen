@@ -677,8 +677,9 @@ def duty_print(request, pk):
     })
 
 
-def event_detail(request, pk):
-    gate_event = get_object_or_404(Event, pk=pk)
+def event_detail(request, pk=None, slug=None):
+    lookup = {"slug": slug} if slug is not None else {"pk": pk}
+    gate_event = get_object_or_404(Event, **lookup)
     if not has_event_access(request, gate_event):
         if request.method == "POST":
             if _failed_event_access_attempts(request, gate_event) >= EVENT_ACCESS_MAX_ATTEMPTS:
@@ -687,7 +688,7 @@ def event_detail(request, pk):
             entered = request.POST.get("access_password", "")
             if entered and gate_event.check_access_password(entered):
                 grant_event_access(request, gate_event)
-                if request.resolver_match.url_name == "idea_permalink":
+                if slug is not None or request.resolver_match.url_name == "idea_permalink":
                     return redirect(request.path)
                 return redirect("events:event_detail", pk=gate_event.pk)
             failed_attempts = _record_failed_event_access_attempt(request, gate_event)
@@ -718,7 +719,7 @@ def event_detail(request, pk):
             "duties__created_by__profile",
             "duties__signups__user__profile",
         ),
-        pk=pk,
+        pk=gate_event.pk,
     )
     recent_changes = []
     recent_change_count = 0
