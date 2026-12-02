@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from .attachments import attachment_path, validate_attachment, CONTENT_TYPES
 from .list_settings import LISTS
+from . import theme
 
 User = settings.AUTH_USER_MODEL
 
@@ -1152,17 +1153,33 @@ def default_site_name():
     ).strip() or "Veranstaltungen"
 
 
-class SiteSettings(models.Model):
-    """Branding des Betreibers (Name, Logo) als Singleton (immer pk=1).
+def default_accent_color():
+    """Akzentfarbe der Instanz aus der Umgebung (THEME_ACCENT_COLOR)."""
+    return getattr(settings, "THEME_ACCENT_COLOR", theme.DEFAULT_ACCENT_COLOR)
 
-    Wird über den Admin gepflegt (oder per Umgebungsvariable SITE_NAME
-    vorbelegt) und liegt damit in der Datenbank bzw. als Datei unter
-    MEDIA_ROOT - nie fest im Code. So kann derselbe Code von beliebigen
-    Anbietern selbst gehostet werden.
+
+class SiteSettings(models.Model):
+    """Branding des Betreibers (Name, Logo, Akzentfarbe) als Singleton (pk=1).
+
+    Wird über den Admin gepflegt (oder per Umgebungsvariable SITE_NAME bzw.
+    THEME_ACCENT_COLOR vorbelegt) und liegt damit in der Datenbank bzw. als
+    Datei unter MEDIA_ROOT - nie fest im Code. So kann derselbe Code von
+    beliebigen Anbietern selbst gehostet werden.
     """
 
     name = models.CharField("Name (Verein/Anbieter)", max_length=200, default=default_site_name)
     logo = models.FileField("Logo", upload_to="site/", blank=True, default="")
+    accent_color = models.CharField(
+        "Akzentfarbe",
+        max_length=7,
+        default=default_accent_color,
+        validators=[theme.validate_accent_color],
+        help_text=(
+            "Eine Farbe genügt: Hover- und Aktiv-Zustand, Flächen, Linien und die "
+            "Druckansichten werden daraus abgeleitet. Bitte eine kräftige, dunkle "
+            "Farbe wählen - auf sehr hellen Farben ist der Linktext schlecht lesbar."
+        ),
+    )
     updated_at = models.DateTimeField("Zuletzt geändert", auto_now=True)
 
     class Meta:
@@ -1171,12 +1188,37 @@ class SiteSettings(models.Model):
 
     def save(self, *args, **kwargs):
         self.pk = 1
+        # Kurzform (#0a8) auf #rrggbb bringen: der Farbwähler im Admin kann nur
+        # sechsstellige Werte anzeigen, sonst würde die Farbe beim nächsten
+        # Speichern still zu Schwarz.
+        try:
+            self.accent_color = theme.normalize(self.accent_color)
+        except theme.InvalidAccentColor:
+            pass  # Unbrauchbares meldet die Formularprüfung; hier nicht erzwingen.
         super().save(*args, **kwargs)
 
     @classmethod
     def load(cls):
         obj, _ = cls.objects.get_or_create(pk=1, defaults={"name": default_site_name()})
         return obj
+
+    @property
+    def accent_color_css(self):
+        """Akzentfarbe für das Stylesheet: immer eine geprüfte Hex-Farbe.
+
+        Ein von Hand in die Datenbank geschriebener Wert darf weder Fremdes ins
+        Stylesheet schmuggeln noch die Seite aufhalten - dann gilt die
+        Standardfarbe.
+        """
+        try:
+            return theme.normalize(self.accent_color)
+        except theme.InvalidAccentColor:
+            return theme.DEFAULT_ACCENT_COLOR
+
+    @property
+    def on_accent(self):
+        """Schriftfarbe auf der Akzentfarbe (weiß oder fast schwarz)."""
+        return theme.on_accent(self.accent_color_css)
 
     def __str__(self):
         return self.name

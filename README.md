@@ -40,6 +40,7 @@ und `SITE_DOMAIN=localhost` setzt.
 | `DJANGO_DEBUG` | `0` in Produktion |
 | `DJANGO_ALLOWED_HOSTS` / `DJANGO_CSRF_TRUSTED_ORIGINS` | Hosts der Instanz |
 | `SITE_NAME` (Alias `ORGANIZATION_NAME`) | Name des Vereins/Anbieters (Titel, Header, E-Mail-Betreff) |
+| `THEME_ACCENT_COLOR` | Akzentfarbe der Instanz als Hex-Wert (Standard `#009a38`); alle übrigen Farbtöne werden daraus abgeleitet |
 | `ATTENDANCE_ROLES_DEFAULT` | `1` (Standard) oder `0` - Voreinstellung für neue Veranstaltungen, ob die Anmeldung nach Mitglied/Nichtmitglied fragt |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Datenbank-Zugang |
 | `EMAIL_BACKEND_MODE` | `console` (Dev) oder `smtp` (Produktion) + `EMAIL_*` |
@@ -49,15 +50,24 @@ und `SITE_DOMAIN=localhost` setzt.
 | `BGG_API_TOKEN` | optionales BoardGameGeek-API-Token |
 | `DEEPL` | optionaler DeepL-Key für Übersetzungen von Spielbeschreibungen |
 
-## Branding anpassen (Name & Logo)
+## Branding anpassen (Name, Logo & Akzentfarbe)
 
 - Im Admin (als Staff/Superuser) unter **„Betreiber-Einstellungen“**: Name
-  setzen und Logo hochladen. Das Logo liegt dann unter `media/site/` (gitignored)
-  und wird öffentlich über `/logo/` ausgeliefert.
-- Alternativ `SITE_NAME` in der `.env` setzen (beim ersten Start per Migration
-  in die Datenbank übernommen).
-- Ohne hochgeladenes Logo wird ein neutraler Platzhalter
-  (`events/static/events/img/logo.svg`) angezeigt.
+  setzen, Logo hochladen und die **Akzentfarbe** wählen. Das Logo liegt dann
+  unter `media/site/` (gitignored) und wird öffentlich über `/logo/` ausgeliefert.
+- Alternativ `SITE_NAME` und `THEME_ACCENT_COLOR` in der `.env` setzen (beim
+  ersten Start per Migration in die Datenbank übernommen).
+- **Eine Farbe genügt:** eingestellt wird nur die Akzentfarbe. Hover- und
+  Aktiv-Zustand, die getönten Flächen (`.pill`, `.attendee-summary`,
+  `.game-actions`, ...), die Linien und die Druckansichten entstehen mit
+  `color-mix()` daraus, ebenso der Platzhalter im Seitenkopf. Die Schriftfarbe
+  auf der Akzentfarbe (weiß oder dunkel) wählt `events/theme.py` nach der
+  Helligkeit. Für Text (Links, Überschriften) gilt die Akzentfarbe selbst -
+  deshalb lieber eine kräftige, dunkle Farbe wählen.
+  Der Wert muss eine Hex-Farbe sein - `#009a38` oder kurz `#0a8`; alles andere
+  lehnt das Formular ab bzw. verhindert bei `THEME_ACCENT_COLOR` den Start. Ein
+  leerer `THEME_ACCENT_COLOR=` bedeutet Standardfarbe.
+- Ohne hochgeladenes Logo wird ein Platzhalter in der Akzentfarbe angezeigt.
 
 ## Überraschungsgäste
 

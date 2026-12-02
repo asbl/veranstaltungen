@@ -262,13 +262,31 @@ class PlanningItemAdmin(admin.ModelAdmin):
             self.delete_model(request, obj)
 
 
+class ColorInput(forms.TextInput):
+    """HTML-Farbwähler (`input type="color"`), der nur #rrggbb liefert."""
+
+    input_type = "color"
+
+
+class SiteSettingsAdminForm(forms.ModelForm):
+    """Akzentfarbe als Farbwähler statt als Textfeld."""
+
+    class Meta:
+        model = SiteSettings
+        fields = "__all__"
+        widgets = {"accent_color": ColorInput()}
+
+
 @admin.register(SiteSettings)
 class SiteSettingsAdmin(admin.ModelAdmin):
-    """Singleton: es gibt genau einen Datensatz (pk=1) mit Name und Logo des
-    Betreibers. Das Logo liegt als Datei unter MEDIA_ROOT, nicht im Code."""
+    """Singleton: es gibt genau einen Datensatz (pk=1) mit Name, Logo und
+    Akzentfarbe des Betreibers. Das Logo liegt als Datei unter MEDIA_ROOT,
+    nicht im Code; aus der Akzentfarbe leitet das Stylesheet alle übrigen
+    Farbtöne ab."""
 
+    form = SiteSettingsAdminForm
     fieldsets = (
-        (None, {"fields": ("name", "logo")}),
+        (None, {"fields": ("name", "logo", "accent_color")}),
     )
 
     def has_add_permission(self, request):

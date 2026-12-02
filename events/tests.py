@@ -9,6 +9,7 @@ import openpyxl
 import requests
 from allauth.account.models import EmailAddress
 from allauth.core import context as allauth_context
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.core import mail
@@ -131,13 +132,124 @@ class SiteSettingsTests(TestCase):
         self.assertEqual(obj.name, "Testverein")
         self.assertEqual(SiteSettings.load().pk, 1)
 
+    def test_accent_color_defaults_to_theme_setting(self):
+        SiteSettings.objects.all().delete()
+        with override_settings(THEME_ACCENT_COLOR="#1f5f96"):
+            self.assertEqual(SiteSettings.load().accent_color, "#1f5f96")
+
+    def test_accent_color_must_be_a_hex_color(self):
+        site = SiteSettings.load()
+        site.accent_color = "blau"
+        with self.assertRaises(ValidationError):
+            site.full_clean()
+        site.accent_color = "#1f5f96"
+        site.full_clean()
+
+    def test_text_on_accent_color_follows_brightness(self):
+        site = SiteSettings.load()
+        site.accent_color = "#1f5f96"
+        self.assertEqual(site.on_accent, "#ffffff")
+        site.accent_color = "#f0d000"
+        self.assertEqual(site.on_accent, "#1c1c1c")
+
+    def test_unusable_accent_color_in_database_keeps_pages_working(self):
+        """Von Hand in die Datenbank geschriebener Unfug darf nichts einschleusen
+        und keine Fehlerseite erzeugen."""
+        SiteSettings.objects.update_or_create(pk=1, defaults={"name": "Testverein"})
+        # Die Spalte ist auf 7 Zeichen begrenzt; geprüft werden deshalb die
+        # Werte, die dort hineinpassen (leer, Klartext, CSS-Bruchstücke).
+        for broken in ("", "blau", "#0f0;#", "#fff;}", '"#000"'):
+            SiteSettings.objects.filter(pk=1).update(accent_color=broken)
+            site = SiteSettings.load()
+            self.assertEqual(site.accent_color_css, "#009a38")
+            self.assertEqual(site.on_accent, "#ffffff")
+            html = render_to_string("base.html", request=RequestFactory().get("/"))
+            self.assertIn("--color-accent: #009a38", html)
+            self.assertNotIn("#0f0;", html)
+            self.assertNotIn("#fff;}", html)
+
+    def test_admin_offers_a_color_picker_for_the_accent_color(self):
+        staff = User.objects.create_superuser("orga", "orga@example.org", "geheim-1234")
+        self.client.force_login(staff)
+        response = self.client.get(reverse("admin:events_sitesettings_change", args=[SiteSettings.load().pk]))
+        self.assertContains(response, 'type="color"')
+        self.assertContains(response, 'name="accent_color"')
+
     def test_base_header_uses_site_name_and_placeholder_logo(self):
         SiteSettings.objects.update_or_create(pk=1, defaults={"name": "Testverein"})
         html = render_to_string("base.html", request=RequestFactory().get("/"))
         self.assertIn("Testverein", html)
-        # Platzhalter-Logo (ggf. mit Hash im Dateinamen durch Manifest-Storage)
-        self.assertRegex(html, r"events/img/logo(\.[0-9a-f]+)?\.svg")
+        # Platzhalter ist Schmuck (der Link daneben nennt den Namen als Text)
+        self.assertIn('aria-hidden="true"', html)
         self.assertNotIn("logo.png", html)
+
+    def test_unusable_accent_color_keeps_the_start_page_working(self):
+        """Bis zur Auslieferung geprüft: eine kaputte Farbe erzeugt keine 500er."""
+        SiteSettings.objects.update_or_create(pk=1, defaults={"name": "Testverein"})
+        SiteSettings.objects.filter(pk=1).update(accent_color="blau")
+        response = self.client.get(reverse("events:event_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "--color-accent: #009a38")
+
+    def test_short_accent_color_is_stored_with_six_digits(self):
+        """Sonst zeigt der Farbwähler Schwarz und speichert es beim nächsten Mal."""
+        site = SiteSettings.load()
+        site.accent_color = "#0a8"
+        site.save()
+        self.assertEqual(SiteSettings.objects.get(pk=1).accent_color, "#00aa88")
+
+    def test_stylesheet_fallback_matches_default_accent_color(self):
+        """Der :root-Fallback im Stylesheet und DEFAULT_ACCENT_COLOR dürfen nicht auseinanderlaufen."""
+        css = (settings.BASE_DIR / "events/static/events/css/style.css").read_text()
+        from . import theme
+
+        match = re.search(r"^\s*--color-accent: (#[0-9a-f]{6});", css, re.M)
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group(1), theme.DEFAULT_ACCENT_COLOR)
+
+    def test_base_html_delivers_accent_color_of_instance(self):
+        SiteSettings.objects.update_or_create(
+            pk=1, defaults={"name": "Testverein", "accent_color": "#1f5f96"}
+        )
+        html = render_to_string("base.html", request=RequestFactory().get("/"))
+        self.assertIn("--color-accent: #1f5f96", html)
+        self.assertIn("--color-on-accent: #ffffff", html)
+        # Der Platzhalter im Kopf folgt derselben Akzentfarbe.
+        self.assertIn("var(--color-accent)", html)
+
+    def test_print_sheets_follow_the_accent_color(self):
+        """Auch die Druckansichten tragen die Akzentfarbe der Instanz."""
+        SiteSettings.objects.update_or_create(
+            pk=1, defaults={"name": "Testverein", "accent_color": "#1f5f96"}
+        )
+        html = render_to_string(
+            "events/_print_base.html",
+            {"event": SimpleNamespace(pk=1, title="Test")},
+            request=RequestFactory().get("/"),
+        )
+        self.assertIn("--green: #1f5f96", html)
+        self.assertIn("--on-green: #ffffff", html)
+        self.assertIn("color-mix(in srgb, var(--green) 10%, #ffffff)", html)
+        self.assertNotIn("#a52679", html)
+
+    def test_stylesheet_derives_tints_from_accent_color(self):
+        """Eine Farbe genügt: Flächen und Linien entstehen aus --color-accent."""
+        css = (settings.BASE_DIR / "events/static/events/css/style.css").read_text()
+        for token in (
+            "--color-accent-hover",
+            "--color-accent-active",
+            "--color-accent-soft",
+            "--color-accent-soft-strong",
+            "--color-accent-tint",
+            "--color-accent-softer",
+            "--color-accent-line",
+            "--color-accent-line-soft",
+        ):
+            self.assertRegex(
+                css,
+                rf"{re.escape(token)}: "
+                r"(color-mix\(in srgb, var\(--color-accent\)|var\(--color-accent\))",
+            )
 
     def test_site_logo_view(self):
         SiteSettings.objects.update_or_create(pk=1, defaults={"name": "Testverein"})

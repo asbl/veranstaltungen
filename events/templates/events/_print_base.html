@@ -5,11 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{% endblock %} – {{ event.title }}</title>
     <style>
-        /* Neutrale Hausfarben des Betreibers: Dunkel, Grün, Grünton, Lila nur als Akzent. */
+        /* Hausfarbe ist die Akzentfarbe der Instanz; Grünton, Linie und der
+           dunkle Akzent für die Kopfzeile werden daraus abgeleitet. */
         @font-face { font-family: "Source Sans 3"; font-weight: 400; src: url("{% static 'events/fonts/SourceSans3-Regular.woff2' %}") format("woff2"); }
         @font-face { font-family: "Source Sans 3"; font-weight: 600; src: url("{% static 'events/fonts/SourceSans3-Semibold.woff2' %}") format("woff2"); }
         @font-face { font-family: "Source Sans 3"; font-weight: 700; src: url("{% static 'events/fonts/SourceSans3-Bold.woff2' %}") format("woff2"); }
-        :root { --dark: #20241f; --green: #146738; --tint: #eaf0e5; --accent: #a52679; --muted: #5b6159; --line: #c9d3c2; }
+        :root {
+            --dark: #20241f;
+            --green: {{ site_settings.accent_color_css|default:"#146738" }};
+            --on-green: {{ site_settings.on_accent|default:"#ffffff" }};
+            --tint: color-mix(in srgb, var(--green) 10%, #ffffff);
+            --accent: color-mix(in srgb, var(--green) 82%, #000000);
+            --muted: #5b6159;
+            --line: color-mix(in srgb, var(--green) 18%, #ffffff);
+        }
         * { box-sizing: border-box; }
         body { font-family: "Source Sans 3", "Source Sans Pro", sans-serif; color: var(--dark); margin: 2rem auto; padding: 0 1rem; max-width: 60rem; line-height: 1.4; }
         .kicker { margin: 0; color: var(--accent); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
@@ -23,7 +32,7 @@
         .badge-person b { color: var(--dark); font-weight: 600; white-space: nowrap; }
         /* Freie Zeilen zum Eintragen per Hand */
         .write-in { display: block; height: 1.55rem; border-bottom: 1px dashed var(--muted); }
-        button { font: inherit; padding: .45rem 1rem; cursor: pointer; border: 0; border-radius: 6px; background: var(--green); color: #fff; font-weight: 600; }
+        button { font: inherit; padding: .45rem 1rem; cursor: pointer; border: 0; border-radius: 6px; background: var(--green); color: var(--on-green); font-weight: 600; }
         .print-actions { display: flex; gap: 1rem; align-items: center; margin: 1rem 0; }
         .print-actions a { color: var(--green); }
         @page { size: A4; margin: 12mm 13mm; }

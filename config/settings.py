@@ -4,6 +4,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from events import theme
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # `manage.py test` läuft über den Django-Testclient per WSGI ohne echten
@@ -18,6 +20,23 @@ SITE_DOMAIN = os.environ.get("SITE_DOMAIN", "localhost")
 # Mitglied/Nichtmitglied fragen? Je Veranstaltung bleibt das umschaltbar
 # („Weitere Optionen“); der Wert hier gilt nur für neu angelegte Veranstaltungen.
 ATTENDANCE_ROLES_DEFAULT = os.environ.get("ATTENDANCE_ROLES_DEFAULT", "1") != "0"
+
+# Akzentfarbe dieser Instanz. Eingestellt wird nur diese eine Farbe - Hover- und
+# Aktiv-Zustand, Flächen und Linien leitet events/static/events/css/style.css
+# daraus ab (siehe events/theme.py). Der Wert belegt beim ersten Start die
+# Betreiber-Einstellungen vor und ist danach im Admin änderbar. Ein leerer Wert
+# (z. B. `THEME_ACCENT_COLOR=` in der .env) bedeutet Standardfarbe; ein
+# ungültiger Wert verhindert den Start, damit niemand mit der falschen Farbe
+# weiterläuft.
+try:
+    THEME_ACCENT_COLOR = theme.normalize(
+        os.environ.get("THEME_ACCENT_COLOR") or theme.DEFAULT_ACCENT_COLOR
+    )
+except theme.InvalidAccentColor as error:
+    raise ImproperlyConfigured(
+        f"THEME_ACCENT_COLOR ist keine Hex-Farbe ({error}). Bitte eine Farbe wie "
+        "#1f5f96 eintragen oder die Zeile aus der .env entfernen."
+    ) from error
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 

@@ -34,10 +34,22 @@
   --color-text: #474747;
   --color-muted: #6b6b6b;
   --color-accent: #009a38;
-  --color-accent-hover: #00b441;
-  --color-accent-active: #00812f;
-  --color-action-bg: #f3f5f3;
-  --color-action-hover: #e6f5ea;
+  /* Nur die Akzentfarbe wird je Instanz eingestellt (Admin ->
+     Betreiber-Einstellungen, Vorbelegung THEME_ACCENT_COLOR). base.html setzt
+     sie am <html>-Element; die Angabe hier ist der Fallback ohne Skript und
+     wird von dort überschrieben. Alles Farbige leitet sich daraus ab:
+     Hover/Aktiv-Zustand, Flächen (soft/softer/tint) und Linien. */
+  --color-on-accent: #ffffff;
+  --color-accent-hover: color-mix(in srgb, var(--color-accent) 85%, #ffffff);
+  --color-accent-active: color-mix(in srgb, var(--color-accent) 85%, #000000);
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 10%, #ffffff);
+  --color-accent-soft-strong: color-mix(in srgb, var(--color-accent) 16%, #ffffff);
+  --color-accent-tint: color-mix(in srgb, var(--color-accent) 7%, #ffffff);
+  --color-accent-softer: color-mix(in srgb, var(--color-accent) 4%, #ffffff);
+  --color-accent-line: color-mix(in srgb, var(--color-accent) 30%, #ffffff);
+  --color-accent-line-soft: color-mix(in srgb, var(--color-accent) 18%, #ffffff);
+  --color-action-bg: var(--color-accent-softer);
+  --color-action-hover: var(--color-accent-soft);
   --fs-xs: 0.8rem;
   --fs-sm: 0.9rem;
   --fs-base: 1rem;
@@ -126,7 +138,8 @@ a:hover {
   text-decoration: none;
 }
 
-.site-header .brand img {
+.site-header .brand img,
+.site-header .brand svg {
   height: 34px;
   width: auto;
 }
@@ -395,7 +408,7 @@ section.feature {
 }
 
 .event-section-nav a[aria-current="location"] {
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-accent-active);
 }
 
@@ -424,7 +437,7 @@ section.feature > h2 {
   display: inline-block;
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
-  background: #e6f5ea;
+  background: var(--color-accent-soft);
   color: var(--color-accent-active);
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -446,15 +459,15 @@ section.feature > h2 {
 }
 
 .pill.success {
-  background: #e6f5ea;
+  background: var(--color-accent-soft);
   color: #26733b;
 }
 
-/* Eigene Zusage/Eintragung: dasselbe kräftige Grün wie beim eigenen
+/* Eigene Zusage/Eintragung: volle Akzentfarbe wie beim eigenen
    Erklärbären, damit man in jeder Liste sofort sieht, wo man selbst steht. */
 .pill.mine {
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-on-accent);
   font-weight: 700;
 }
 
@@ -538,7 +551,7 @@ section.feature > h2 {
   border-radius: var(--radius);
   border: 1px solid var(--color-accent);
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-on-accent);
   cursor: pointer;
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -548,7 +561,7 @@ section.feature > h2 {
 .btn:hover {
   background: var(--color-accent-hover);
   border-color: var(--color-accent-hover);
-  color: #fff;
+  color: var(--color-on-accent);
 }
 
 .btn:active {
@@ -570,7 +583,7 @@ section.feature > h2 {
 }
 
 .btn.secondary:hover {
-  background: #e6f5ea;
+  background: var(--color-accent-soft);
   color: var(--color-accent-active);
 }
 
@@ -596,7 +609,7 @@ section.feature > h2 {
 }
 
 .btn.link:active {
-  background: #d8efde;
+  background: var(--color-accent-soft-strong);
   border-color: var(--color-accent-active);
 }
 
@@ -822,7 +835,7 @@ input[type="checkbox"], input[type="radio"] {
   margin-top: 0.5rem;
   padding: 0.55rem 0.65rem !important;
   border: 1px solid var(--color-border);
-  border-left: 3px solid #b9d9c1;
+  border-left: 3px solid var(--color-accent-line);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.72);
   overflow-wrap: anywhere;
@@ -884,13 +897,13 @@ input[type="checkbox"], input[type="radio"] {
 
 .game-comments-row > td {
   padding: 0 !important;
-  background: #f4faf5;
+  background: var(--color-accent-softer);
 }
 
 .game-comments-panel {
   padding: 0.7rem 0.85rem 0.85rem;
-  border-top: 1px solid #cfe6d5;
-  border-bottom: 1px solid #cfe6d5;
+  border-top: 1px solid var(--color-accent-line-soft);
+  border-bottom: 1px solid var(--color-accent-line-soft);
 }
 
 .game-comments-panel > .sublist {
@@ -937,7 +950,7 @@ input[type="checkbox"], input[type="radio"] {
   margin: 0 0 1.25rem;
   padding: 0.4rem 0.9rem;
   border-radius: 999px;
-  background: #e6f5ea;
+  background: var(--color-accent-soft);
   color: var(--color-accent-active);
   font-size: var(--fs-base);
 }
@@ -947,7 +960,7 @@ input[type="checkbox"], input[type="radio"] {
   padding: 0.6rem 0.9rem;
   border-left: 3px solid var(--color-accent);
   border-radius: 0 6px 6px 0;
-  background: #f4faf5;
+  background: var(--color-accent-softer);
 }
 
 .game-actions > p:first-child {
@@ -972,7 +985,7 @@ input[type="checkbox"], input[type="radio"] {
   padding: 0.85rem 1.1rem;
   border: 2px solid var(--color-accent);
   border-radius: var(--radius);
-  background: #eef6e9;
+  background: var(--color-accent-tint);
 }
 
 .display-name-form label {
@@ -1053,11 +1066,11 @@ input[type="checkbox"], input[type="radio"] {
   flex-wrap: wrap;
   gap: 1rem;
   align-items: stretch;
-  border: 2px solid #cfe6c3;
+  border: 2px solid var(--color-accent-line-soft);
   border-radius: var(--radius);
   padding: 1rem;
   margin-bottom: 0.75rem;
-  background: #eef6e9;
+  background: var(--color-accent-tint);
 }
 
 .attendee-row .field {
@@ -1116,7 +1129,7 @@ input[type="checkbox"], input[type="radio"] {
 
 .pill-group label:has(input:checked) {
   border-color: var(--color-accent);
-  background: #eef6e9;
+  background: var(--color-accent-tint);
   color: var(--color-accent-active);
   font-weight: 600;
 }
@@ -1276,7 +1289,7 @@ input[type="checkbox"], input[type="radio"] {
 }
 
 .game-table tbody tr:hover {
-  background: #f4faf5;
+  background: var(--color-accent-softer);
 }
 
 .games-list {
@@ -1290,7 +1303,7 @@ input[type="checkbox"], input[type="radio"] {
 }
 
 .games-list-item:hover {
-  background: #f4faf5;
+  background: var(--color-accent-softer);
 }
 
 .games-list-item > details > summary {
@@ -2054,14 +2067,14 @@ section.feature > .section-heading-row {
   padding: 0.6rem 0.9rem;
   border-left: 3px solid var(--color-accent);
   border-radius: 0 6px 6px 0;
-  background: #f4faf5;
+  background: var(--color-accent-softer);
 }
 
 .qa-reply {
   margin-top: 0.6rem;
   margin-left: 1.25rem;
   padding: 0.5rem 0.75rem;
-  border-left: 3px solid #cfe6c3;
+  border-left: 3px solid var(--color-accent-line-soft);
   border-radius: 0 6px 6px 0;
   background: var(--color-surface);
 }
@@ -2111,7 +2124,7 @@ section.feature > .section-heading-row {
 
 .reaction-btn.active {
   border-color: var(--color-accent);
-  background: #e6f5ea;
+  background: var(--color-accent-soft);
 }
 
 .reaction-btn .count {
@@ -2403,10 +2416,10 @@ section.feature > .section-heading-row {
   background: var(--color-action-hover);
 }
 
-/* Eigene Erklär-Zusage: kräftig grün, damit man beim schnellen Durchklicken
-   vieler Spiele sofort sieht, wo man schon eingetragen ist. */
+/* Eigene Erklär-Zusage: volle Akzentfarbe, damit man beim schnellen
+   Durchklicken vieler Spiele sofort sieht, wo man schon eingetragen ist. */
 .game-explain-toggle.is-mine {
-  color: #fff;
+  color: var(--color-on-accent);
   border-color: var(--color-accent-active);
   background: var(--color-accent);
   font-weight: 700;
@@ -2586,7 +2599,7 @@ section.feature > .section-heading-row {
 .list-settings-row:target { outline: 2px solid #477dad; outline-offset: 3px; }
 
 /* Verantwortlichkeiten werden nach ihrer Besetzung markiert. */
-.planning-list tr.responsibility-assigned > td { background-color: #edf8ee; }
+.planning-list tr.responsibility-assigned > td { background-color: var(--color-accent-tint); }
 .planning-list tr.responsibility-unassigned > td { background-color: #fff0f0; }
 
 /* Kompakte persönliche Rückmeldung in der Werbung-Liste. */
