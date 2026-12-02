@@ -1,5 +1,6 @@
 import datetime
 import re
+import tempfile
 from decimal import Decimal
 from io import BytesIO, StringIO
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.db import connection
 from django.template import Context, Template
@@ -268,6 +270,50 @@ class SiteSettingsTests(TestCase):
             site.logo.save("evil.html", ContentFile(b"<html>"), save=True)
             response = self.client.get(reverse("events:site_logo"))
             self.assertEqual(response.status_code, 404)
+
+    def test_rendered_page_shows_no_template_comment_text(self):
+        """Djangos {# ... #} gilt nur für eine Zeile; mehrzeilig wird der Text
+        ausgeliefert (am 02.12.2026 stand er live über der Seite)."""
+        SiteSettings.objects.update_or_create(pk=1, defaults={"name": "Testverein"})
+        html = render_to_string("base.html", request=RequestFactory().get("/"))
+        self.assertNotIn("{#", html)
+        self.assertNotIn("#}", html)
+        self.assertNotIn("Akzentfarbe der Instanz: eine Farbe einstellen", html)
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            SiteSettings.load().logo.save("logo.png", ContentFile(b"\x89PNG\r\n\x1a\n"), save=True)
+            html = render_to_string("base.html", request=RequestFactory().get("/"))
+        self.assertNotIn("{#", html)
+        self.assertNotIn("#}", html)
+
+    def test_svg_logo_color_keyword_is_case_insensitive(self):
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            site = SiteSettings.load()
+            site.accent_color = "#1f5f96"
+            site.save()
+            site.logo.save("logo.svg", ContentFile(b'<svg fill="currentcolor"/>'), save=True)
+            response = self.client.get(reverse("events:site_logo"))
+            self.assertEqual(response.content, b'<svg fill="#1f5f96"/>')
+
+    def test_svg_logo_takes_the_accent_color(self):
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            site = SiteSettings.load()
+            site.logo.save("logo.svg", ContentFile(b'<svg fill="currentColor"/>'), save=True)
+            response = self.client.get(reverse("events:site_logo"))
+            self.assertEqual(response.content, b'<svg fill="#009a38"/>')
+            self.assertEqual(response["Cache-Control"], "no-cache")
+            for color, expected in (("#123abc", "#123abc"), ('"><script>', "#009a38")):
+                site.accent_color = color
+                with patch.object(SiteSettings, "load", return_value=site):
+                    response = self.client.get(reverse("events:site_logo"))
+                self.assertEqual(response.content, f'<svg fill="{expected}"/>'.encode())
+
+    def test_svg_logo_with_fixed_colors_stays_unchanged(self):
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            svg = b'<svg fill="#000"/>'
+            SiteSettings.load().logo.save("logo.svg", ContentFile(svg), save=True)
+            response = self.client.get(reverse("events:site_logo"))
+            self.assertEqual(response.content, svg)
+            self.assertEqual(response["Cache-Control"], "public, max-age=3600")
 
 
 class UserProfilePopupTests(SimpleTestCase):

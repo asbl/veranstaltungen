@@ -292,6 +292,19 @@ LOGO_CONTENT_TYPES = {
 }
 
 
+def _themed_logo(site_settings, svg):
+    """``currentColor`` im SVG durch die Akzentfarbe der Instanz ersetzen.
+
+    Ein per <img> eingebundenes SVG erbt keine Farben der Seite, deshalb setzt
+    der Server das Schluesselwort ein. Hinein kommt ausschliesslich die geprueft
+    Hex-Farbe der Instanz (accent_color_css, sonst die Standardfarbe) - damit
+    ist auch ein Logo mit anderem Inhalt unbedenklich.
+    """
+    # SVG und CSS kennen das Schluesselwort unabhaengig von der Schreibweise.
+    return re.sub(rb"currentcolor", site_settings.accent_color_css.encode(), svg,
+                  flags=re.IGNORECASE)
+
+
 def site_logo(request):
     """Öffentliches Logo des Betreibers aus den SiteSettings (MEDIA_ROOT).
 
@@ -311,8 +324,19 @@ def site_logo(request):
         logo_file = site_settings.logo.open("rb")
     except FileNotFoundError:
         raise Http404
-    response = FileResponse(logo_file, content_type=content_type)
-    response["Cache-Control"] = "public, max-age=3600"
+    cache_control = "public, max-age=3600"
+    if suffix == ".svg":
+        with logo_file:
+            svg = logo_file.read()
+        # Schreibweise egal: SVG und CSS kennen currentColor/currentcolor.
+        if b"currentcolor" in svg.lower():
+            svg = _themed_logo(site_settings, svg)
+            # Ein Farbwechsel im Admin soll sofort sichtbar sein.
+            cache_control = "no-cache"
+        response = HttpResponse(svg, content_type=content_type)
+    else:
+        response = FileResponse(logo_file, content_type=content_type)
+    response["Cache-Control"] = cache_control
     response["X-Content-Type-Options"] = "nosniff"
     return response
 
