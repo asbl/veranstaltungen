@@ -427,6 +427,13 @@ section.feature > h2 {
   margin-bottom: 0;
 }
 
+.attendance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
 .section-add-btn {
   display: block;
   width: fit-content;

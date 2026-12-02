@@ -3,10 +3,12 @@
         <h2>Anwesenheitsliste ({{ event.attendee_count }} Personen) {% include "events/_list_settings_link.html" %}</h2>
         {% include "events/_list_description.html" %}
         {% if may_write %}
-        <a class="btn" href="{% url 'events:attendance_rsvp' event.pk %}">
-            {% if my_attendance %}<i class="fa-solid fa-pen"></i>Meine Anmeldung bearbeiten{% else %}<i class="fa-solid fa-check"></i>Anmelden{% endif %}
-        </a>
-        <a class="btn secondary" href="{% url 'events:decline_create' event.pk %}"><i class="fa-solid fa-user-xmark"></i>Ich komme leider nicht</a>
+            <div class="attendance-actions">
+                <a class="btn" href="{% url 'events:attendance_rsvp' event.pk %}">
+                    {% if my_attendance %}<i class="fa-solid fa-pen"></i>Meine Anmeldung bearbeiten{% else %}<i class="fa-solid fa-check"></i>Anmelden{% endif %}
+                </a>
+                <a class="btn secondary" href="{% url 'events:decline_create' event.pk %}"><i class="fa-solid fa-user-xmark"></i>Ich komme leider nicht</a>
+            </div>
         {% endif %}
 
         <ul class="item-list">
