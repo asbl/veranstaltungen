@@ -47,6 +47,7 @@
     {% if can_manage %}
         <a class="btn link" href="{% url 'events:event_edit' event.pk %}"><i class="fa-solid fa-pen"></i>(Orga:) Veranstaltung bearbeiten</a>
         <a class="btn link" href="{% url 'events:event_orga_edit' event.pk %}"><i class="fa-solid fa-users-gear"></i>(Orga:) Orga bearbeiten</a>
+        <a class="btn link" href="{% url 'events:event_clone' event.pk %}"><i class="fa-solid fa-clone"></i>(Orga:) Veranstaltung klonen</a>
         <form method="post" action="{% url 'events:event_delete' event.pk %}" class="inline event-delete-form">
             {% csrf_token %}
             <button type="submit" class="btn link"><i class="fa-solid fa-trash"></i>(Orga:) Veranstaltung löschen</button>

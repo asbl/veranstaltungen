@@ -32,6 +32,7 @@ urlpatterns = [
     path("<int:pk>/bearbeiten/", views.event_edit, name="event_edit"),
     path("<int:pk>/orga/", views.event_orga_edit, name="event_orga_edit"),
     path("<int:pk>/loeschen/", views.event_delete, name="event_delete"),
+    path("<int:pk>/klonen/", views.event_clone, name="event_clone"),
     path("tage/<int:day_id>/teilnehmer.xlsx/", views.day_attendance_export, name="day_attendance_export"),
     path("<int:pk>/anzeigename/", views.set_display_name, name="set_display_name"),
     path("<int:pk>/anwesenheit/", views.attendance_rsvp, name="attendance_rsvp"),

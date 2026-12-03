@@ -104,10 +104,41 @@ zweiter Faktor gelten. Die Anmeldung mit Passwort läuft über
 abgefragt und gilt auch für den Django-Admin. Details, Grenzen und Sperren
 stehen in [docs/passwort-und-zweiter-faktor.md](docs/passwort-und-zweiter-faktor.md).
 
+## Veranstaltung klonen
+
+Über „(Orga:) Veranstaltung klonen“ auf der Veranstaltungsseite entsteht aus einer
+Vorlage eine neue Veranstaltung - der übliche Weg für die nächste Runde (z. B. aus
+der Sommerspielerei eine Neujahrsspielerei). Übernommen werden Beschreibung, Ort,
+Optionen, das Zugangspasswort (gleicher Einladungscode) und nach Wahl Tage und
+Zeiten, Listeneinstellungen mit Beschreibungen und Anhängen, Dienste, Angebote,
+Spieleliste, Mitbringliste, Planungsaufgaben und Orga-Team.
+
+Nicht übernommen werden die Beiträge von Personen: Anmeldungen, Absagen, Zusagen
+(Spiele, Mitbringliste, Dienste, Angebote), Kommentare, Ideen, Fragen, Reaktionen,
+Interesse und Besuche. Die Kopie beginnt also mit dem gewohnten Aufbau; den Inhalt
+bringen die neuen Leute mit.
+
+- Die Tage werden so verschoben, dass der erste Tag auf das eingegebene Datum fällt;
+  der Abstand zwischen den Tagen bleibt erhalten.
+- Planungsaufgaben starten auf „Offen“ und ohne Zuständigkeiten; wer sie beim letzten
+  Mal gemacht hat, bleibt als „zuletzt gemacht von“ erhalten, Fälligkeiten wandern
+  mit demselben Abstand mit.
+- Angebote hängen an Tagen - ohne Tage lassen sie sich nicht übernehmen (das Formular
+  weist darauf hin).
+- Ohne Browser geht es auch per Verwaltungsbefehl:
+
+```bash
+docker compose exec web python manage.py clone_event "Sommerspielerei" \
+    --title "Neujahrsspielerei-27" --first-day 2027-01-02 --without planning
+```
+
+  `--without` nimmt `days`, `lists`, `duties`, `slots`, `games`, `potluck`, `planning`
+  oder `orga` und ist mehrfach erlaubt; ohne `--first-day` werden keine Tage übernommen.
+
 ## Entwicklung
 
 ```bash
-docker compose exec web python manage.py test        # Testsuite (464 Tests)
+docker compose exec web python manage.py test        # Testsuite (514 Tests)
 docker compose exec web python manage.py shell
 docker compose logs -f web                           # Login-Codes landen im Dev-Log
 ```

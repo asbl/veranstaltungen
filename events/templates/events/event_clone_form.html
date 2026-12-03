@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Veranstaltung klonen{% endblock %}
+{% block content %}
+<h1>„{{ event.title }}“ klonen</h1>
+<p>Angelegt wird eine neue Veranstaltung mit dem Aufbau der Vorlage. Anmeldungen, Absagen, Zusagen, Kommentare, Ideen, Fragen, Reaktionen und Interesse von Personen werden nicht übernommen - die neue Veranstaltung beginnt mit dem Aufbau, die Inhalte bringen die neuen Leute mit.</p>
+<p class="muted small">Beschreibung, Ort, Optionen und das Zugangspasswort (gleicher Einladungscode) werden immer übernommen. Titel und Tage lassen sich unten anpassen.</p>
+<form method="post" class="card">
+    {% csrf_token %}
+    {% include "events/_form_error_summary.html" %}
+    <p class="form-row">
+        {{ form.title.errors }}
+        <label for="{{ form.title.id_for_label }}">{{ form.title.label }} {% include "events/_required_badge.html" with field=form.title %}</label>
+        {{ form.title }}
+    </p>
+    <p class="form-row">
+        {{ form.first_day.errors }}
+        <label for="{{ form.first_day.id_for_label }}">{{ form.first_day.label }}</label>
+        {{ form.first_day }}
+        <span class="muted small">{{ form.first_day.help_text }}</span>
+    </p>
+    <fieldset class="form-more-options clone-parts">
+        <legend>Übernehmen</legend>
+        {% for field in form.part_fields %}
+            <p class="form-row">
+                {{ field.errors }}
+                <label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+            </p>
+        {% endfor %}
+    </fieldset>
+    <button type="submit" class="btn"><i class="fa-solid fa-clone"></i>Kopie anlegen</button>
+    <a class="btn secondary" href="{% url 'events:event_detail' event.pk %}">Abbrechen</a>
+</form>
+{% endblock %}

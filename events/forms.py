@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -7,6 +9,7 @@ from django.utils import timezone
 
 from .attachments import AttachmentField, validate_attachment
 from . import bgg
+from .clone import PARTS
 from .models import (
     Answer,
     Attendance,
@@ -186,6 +189,47 @@ class EventDayForm(forms.ModelForm):
 EventDayFormSet = inlineformset_factory(
     Event, EventDay, form=EventDayForm, extra=1, can_delete=True, min_num=1, validate_min=True
 )
+
+
+class EventCloneForm(forms.Form):
+    """Kopie einer Veranstaltung anlegen: Titel, erster Tag und was übernommen wird."""
+
+    title = forms.CharField(label="Titel der neuen Veranstaltung", max_length=200)
+    first_day = forms.DateField(
+        label="Erster Tag der neuen Veranstaltung",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        help_text="Alle Tage der Vorlage werden so verschoben, dass der erste Tag auf dieses Datum fällt.",
+    )
+
+    def __init__(self, *args, source, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.source = source
+        self.fields["title"].initial = f"{source.title} (Kopie)"[:200]
+        last_day = source.days.order_by("-date").first()
+        if last_day:
+            self.fields["first_day"].initial = last_day.date + timedelta(days=1)
+            self.fields["first_day"].help_text = (
+                f"Die Vorlage beginnt am {source.days.order_by('date').first().date:%d.%m.%Y}. "
+                "Alle Tage werden so verschoben, dass der erste Tag auf dieses Datum fällt."
+            )
+        for key, label in PARTS:
+            self.fields[f"copy_{key}"] = forms.BooleanField(label=label, required=False, initial=True)
+
+    def part_fields(self):
+        return [self[f"copy_{key}"] for key, _ in PARTS]
+
+    def changed_parts(self):
+        return tuple(key for key, _ in PARTS if self.cleaned_data.get(f"copy_{key}"))
+
+    def clean(self):
+        cleaned = super().clean()
+        parts = self.changed_parts()
+        if "slots" in parts and "days" not in parts:
+            self.add_error("copy_slots", "Angebote hängen an Tagen. Übernimm auch die Tage oder lass die Angebote weg.")
+        if "days" in parts and not cleaned.get("first_day"):
+            self.add_error("first_day", "Bitte den ersten Tag der neuen Veranstaltung angeben.")
+        return cleaned
 
 
 class DayChoiceField(forms.ModelMultipleChoiceField):

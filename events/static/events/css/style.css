@@ -696,6 +696,12 @@ form.inline {
   margin-bottom: 0.5rem;
 }
 
+/* Auswahl beim Klonen: welche Teile der Vorlage übernommen werden. */
+.clone-parts > legend {
+  font-weight: 600;
+  padding: 0 0.35rem;
+}
+
 input:not([type="checkbox"]):not([type="radio"]), select, textarea {
   width: 100%;
   padding: 0.45rem 0.6rem;

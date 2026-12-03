@@ -40,6 +40,7 @@ from .forms import (
     PlanningItemForm,
     PlanningStatusForm,
     PlanningPeopleForm,
+    EventCloneForm,
     EventDayFormSet,
     EventForm,
     EventOrgaForm,
@@ -95,6 +96,7 @@ from .models import (
     get_display_name,
     safe_get_or_create,
 )
+from .clone import clone_event
 from .notifications import queue_idea_comment_notifications
 
 
@@ -1043,6 +1045,31 @@ def event_delete(request, pk):
     event.delete()
     messages.success(request, f"Veranstaltung „{title}“ wurde gelöscht.")
     return redirect("events:event_list")
+
+
+@login_required
+def event_clone(request, pk):
+    """Kopie einer Veranstaltung anlegen (Aufbau übernehmen, Personen nicht)."""
+    source = get_object_or_404(Event, pk=pk)
+    _require_event_access(request, source)
+    if not source.can_manage(request.user):
+        raise PermissionDenied
+    form = EventCloneForm(request.POST if request.method == "POST" else None, source=source)
+    if request.method == "POST" and form.is_valid():
+        event, _counts = clone_event(
+            source,
+            title=form.cleaned_data["title"],
+            parts=form.changed_parts(),
+            first_day=form.cleaned_data["first_day"],
+            created_by=request.user,
+        )
+        messages.success(
+            request,
+            f"„{event.title}“ wurde als Kopie von „{source.title}“ angelegt. "
+            "Anmeldungen und Beiträge von Personen wurden nicht übernommen.",
+        )
+        return redirect("events:event_detail", pk=event.pk)
+    return render(request, "events/event_clone_form.html", {"event": source, "form": form})
 
 
 @login_required
