@@ -3,6 +3,13 @@
 {% block title %}{{ event.title }}{% endblock %}
 {% block content %}
     <h1>{{ event.title }}</h1>
+    <div class="event-section-nav-shell">
+        <nav class="event-section-nav" aria-label="Bereiche dieser Veranstaltung">
+            {% for list in visible_lists %}
+            <a href="#{{ list.key }}-section"><i class="fa-solid fa-{{ list.icon }}" aria-hidden="true"></i>{{ list.label }}</a>
+            {% endfor %}
+        </nav>
+    </div>
     {% if event.feedback_url %}
         <p class="feedback-link-row">
             <a class="btn feedback-link" href="{{ event.feedback_url }}" target="_blank" rel="noopener noreferrer">
@@ -63,14 +70,6 @@
             <span class="muted small">Gilt veranstaltungsübergreifend in Anwesenheit, Spielen, Diensten, Kommentaren und allen weiteren Listen.</span>
         </form>
     {% endif %}
-
-    <div class="event-section-nav-shell">
-        <nav class="event-section-nav" aria-label="Bereiche dieser Veranstaltung">
-            {% for list in visible_lists %}
-            <a href="#{{ list.key }}-section"><i class="fa-solid fa-{{ list.icon }}" aria-hidden="true"></i>{{ list.label }}</a>
-            {% endfor %}
-        </nav>
-    </div>
 
     {% if can_manage and event.planning_enabled %}
     <div class="planning-tools"><a class="btn secondary" href="{% url 'events:planning_import' event.pk %}">Aufgaben aus Vorlage übernehmen</a> <a class="btn secondary" href="{% url 'events:planning_history' event.pk %}">Änderungsverlauf</a></div>

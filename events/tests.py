@@ -469,6 +469,7 @@ class EventSectionNavigationTests(TestCase):
             self.assertContains(response, f'href="#{section_id}"')
             self.assertContains(response, f'id="{section_id}"')
         self.assertContains(response, "events/js/event-section-nav.")
+        self.assertRegex(response.content.decode(), r'</h1>\s*<div class="event-section-nav-shell">')
 
     def test_profile_popup_respects_disabled_event_lists(self):
         user = User.objects.create_user(username="mitspieler")
