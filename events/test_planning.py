@@ -92,6 +92,89 @@ class PlanningTests(TestCase):
         self.assertEqual(self.event.duties.filter(title="Kasse").count(), 6)
         self.assertEqual(self.event.duties.filter(title="Springer").count(), 3)
 
+    def test_schedule_is_editable_without_duplicating_duties(self):
+        day = EventDay.objects.create(event=self.event, date="2026-11-01", start_time=time(10), end_time=time(18))
+        duties = create_duty_grid(
+            event=self.event, titles=["Kasse", "Info"], start_time=time(10), end_time=time(18),
+            slot_hours=2, day=day, create_reserve=True,
+        )
+        signup = DutySignup.objects.create(duty=self.event.duties.get(title="Kasse", start_time=time(10)), user=self.member)
+        url = reverse("events:duty_schedule_edit", args=[self.event.pk, duties[0].schedule])
+        form = self.client.get(url).context["form"]
+        self.assertEqual(form.initial["titles"], "Kasse\nInfo")
+        self.assertEqual(form.initial["day"], day)
+        self.assertEqual(form.initial["start_time"], time(10))
+        self.assertEqual(form.initial["end_time"], time(18))
+        self.assertEqual(form.initial["slot_hours"], 2)
+        self.assertTrue(form.initial["create_reserve"])
+        # Ein einziger Zeitraum je Tag genügt: aus 4 wird 1, ohne neue Dienste.
+        data = {"day": day.pk, "titles": "Kasse\nInfo", "start_time": "10:00", "end_time": "18:00",
+                "slot_hours": "8", "create_reserve": "on"}
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertEqual(self.event.duties.count(), 3)
+        self.assertEqual(
+            sorted((d.title, d.start_time, d.end_time) for d in self.event.duties.all()),
+            [("Info", time(10), time(18)), ("Kasse", time(10), time(18)), ("Springer", time(10), time(18))],
+        )
+        self.assertTrue(DutySignup.objects.filter(pk=signup.pk).exists())
+
+    def test_schedule_edit_keeps_einzedienste_and_grows_slots(self):
+        single = Duty.objects.create(event=self.event, title="Erster Kaffee-Koch Dienst", start_time=time(9), end_time=time(10))
+        duties = create_duty_grid(event=self.event, titles=["Kasse"], start_time=time(10), end_time=time(12), slot_hours=2)
+        url = reverse("events:duty_schedule_edit", args=[self.event.pk, duties[0].schedule])
+        data = {"titles": "Kasse\nInfo", "start_time": "10:00", "end_time": "14:00", "slot_hours": "2", "create_reserve": "on"}
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertEqual(self.event.duties.filter(title="Kasse").count(), 2)
+        self.assertEqual(self.event.duties.filter(title="Info").count(), 2)
+        self.assertEqual(self.event.duties.filter(title="Springer").count(), 2)
+        self.assertTrue(Duty.objects.filter(pk=single.pk).exists())
+        # Eine Aufgabe, die nicht mehr im Raster steht, verschwindet mit ihren Zeiträumen.
+        self.client.post(url, {**data, "titles": "Kasse", "create_reserve": ""})
+        self.assertFalse(self.event.duties.filter(title="Info").exists())
+        self.assertFalse(self.event.duties.filter(title="Springer").exists())
+
+    def test_schedule_edit_and_delete_are_orga_only(self):
+        duties = create_duty_grid(event=self.event, titles=["Kasse"], start_time=time(10), end_time=time(12), slot_hours=2)
+        key = duties[0].schedule
+        edit = reverse("events:duty_schedule_edit", args=[self.event.pk, key])
+        delete = reverse("events:duty_schedule_delete", args=[self.event.pk, key])
+        data = {"titles": "Kasse", "start_time": "10:00", "end_time": "12:00", "slot_hours": "2"}
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(edit).status_code, 403)
+        self.assertEqual(self.client.post(edit, data).status_code, 403)
+        self.assertEqual(self.client.post(delete).status_code, 403)
+        self.assertEqual(self.event.duties.count(), 2)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(delete).status_code, 405)
+        self.assertEqual(self.client.post(reverse("events:duty_schedule_delete", args=[self.event.pk, "unbekannt"])).status_code, 404)
+        self.assertEqual(self.client.post(delete).status_code, 302)
+        self.assertFalse(self.event.duties.exists())
+
+    def test_event_detail_offers_raster_editing_to_managers_only(self):
+        create_duty_grid(event=self.event, titles=["Kasse"], start_time=time(10), end_time=time(12), slot_hours=2)
+        url = reverse("events:event_detail", args=[self.event.pk])
+        self.assertContains(self.client.get(url), "Raster bearbeiten")
+        self.client.force_login(self.member)
+        self.assertNotContains(self.client.get(url), "Raster bearbeiten")
+
+    def test_migration_adopts_existing_rasters_and_keeps_einzedienste(self):
+        import importlib
+        from django.apps import apps as django_apps
+        day = EventDay.objects.create(event=self.event, date="2026-11-01", start_time=time(10), end_time=time(18))
+        for title in ("Kasse", "Info", "Springer"):
+            for start, stop in ((time(10), time(12)), (time(12), time(14))):
+                Duty.objects.create(event=self.event, title=title, day=day, start_time=start, end_time=stop)
+        kaffee = Duty.objects.create(
+            event=self.event, title="Erster Kaffee-Koch Dienst", day=day, start_time=time(9), end_time=time(10),
+        )
+        adopt = importlib.import_module("events.migrations.0054_adopt_duty_rasters").adopt_rasters
+        adopt(django_apps, None)
+        raster = self.event.duties.exclude(schedule="")
+        self.assertEqual(raster.count(), 6)
+        self.assertEqual(len(set(raster.values_list("schedule", flat=True))), 1)
+        kaffee.refresh_from_db()
+        self.assertEqual(kaffee.schedule, "")
+
     def test_planning_crud_is_orga_only_and_scoped_to_event(self):
         url = reverse("events:planning_item_create", args=[self.event.pk])
         data = {"category": "orga", "title": "Schilder", "status": "waiting", "people": "Sabine / Nadine", "last_done_by": "Mila"}

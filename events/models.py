@@ -1034,6 +1034,10 @@ class Duty(models.Model):
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="duties")
     title = models.CharField("Aufgabe", max_length=200)
     description = models.TextField("Beschreibung", blank=True)
+    schedule = models.CharField(
+        "Zeitraster", max_length=32, blank=True, db_default="",
+        help_text="Kennung des Zeitrasters, aus dem der Dienst stammt; leer bei Einzeldiensten.",
+    )
     day = models.ForeignKey(
         EventDay, on_delete=models.SET_NULL, null=True, blank=True, related_name="duties", verbose_name="Tag"
     )

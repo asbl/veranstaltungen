@@ -90,6 +90,7 @@ def clone_event(source, *, title, parts=DEFAULT_PARTS, first_day=None, created_b
                 start_time=duty.start_time,
                 end_time=duty.end_time,
                 needed_people=duty.needed_people,
+                schedule=duty.schedule,
                 created_by=created_by,
             )
             counts["duties"] += 1

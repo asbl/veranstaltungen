@@ -27,7 +27,7 @@ from . import bgg
 from . import translations
 from .account_forms import EventAccessLoginCodeForm, initiate_login_code
 from .game_recommendations import MAX_PER_GROUP, game_recommendations
-from .planning import todo_groups
+from .planning import duty_schedules, todo_groups
 from .qr import qr_svg
 from .forms import (
     AdvertReportForm,
@@ -875,6 +875,7 @@ def event_detail(request, pk=None, slug=None):
         ],
         "todo_groups": todo_groups(event) if event.planning_enabled else [],
         "duty_groups": _duty_groups(event, request.user),
+        "duty_schedules": duty_schedules(event),
         "can_manage": event.can_manage(request.user),
         "may_write": event.can_manage(request.user) or not event.is_readonly,
         "my_attendance": my_attendance,
@@ -2720,6 +2721,45 @@ def duty_schedule_create(request, pk):
         create_duty_grid(event=event, created_by=request.user, **form.cleaned_data)
         return _event_detail_anchor(event.pk, "duties-section")
     return render(request, "events/planning_form.html", {"event": event, "form": form, "heading": "Dienstplan-Raster anlegen"})
+
+
+@login_required
+def duty_schedule_edit(request, pk, schedule):
+    from .planning import schedule_initials, update_duty_grid
+    event = get_object_or_404(Event, pk=pk)
+    _require_event_access(request, event)
+    if not event.can_manage(request.user):
+        raise PermissionDenied
+    duties = list(event.duties.filter(schedule=schedule).order_by("start_time", "pk"))
+    if not duties:
+        raise Http404
+    if request.method == "POST":
+        form = DutyScheduleForm(request.POST, event=event)
+        if form.is_valid():
+            update_duty_grid(schedule=schedule, duties=duties, **form.cleaned_data)
+            messages.success(request, "Dienstplan-Raster aktualisiert.")
+            return _event_detail_anchor(event.pk, "duties-section")
+    else:
+        form = DutyScheduleForm(event=event, initial=schedule_initials(duties))
+    return render(request, "events/planning_form.html", {
+        "event": event, "form": form, "heading": "Dienstplan-Raster bearbeiten", "raster_duties": duties,
+    })
+
+
+@login_required
+@require_POST
+def duty_schedule_delete(request, pk, schedule):
+    event = get_object_or_404(Event, pk=pk)
+    _require_event_access(request, event)
+    if not event.can_manage(request.user):
+        raise PermissionDenied
+    duties = event.duties.filter(schedule=schedule)
+    count = duties.count()
+    if not count:
+        raise Http404
+    duties.delete()
+    messages.success(request, f"Dienstplan-Raster mit {count} Diensten entfernt.")
+    return _event_detail_anchor(event.pk, "duties-section")
 
 
 def list_attachment_file(request, pk, attachment_id):

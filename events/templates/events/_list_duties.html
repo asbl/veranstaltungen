@@ -9,6 +9,17 @@
         {% include "events/_list_description.html" %}
         {% if may_write %}<a class="btn section-add-btn" href="{% url 'events:duty_create' event.pk %}"><i class="fa-solid fa-plus"></i>Dienst anlegen</a>{% endif %}
         {% if can_manage %}<a class="btn section-add-btn" href="{% url 'events:duty_schedule_create' event.pk %}">Dienstplan-Raster anlegen</a>{% endif %}
+        {% if can_manage %}{% for raster in duty_schedules %}
+        <div class="duty-raster">
+            <span><strong>Zeitraster</strong>: {{ raster.label }} · {{ raster.titles|join:", " }}</span>
+            <a class="btn secondary" href="{% url 'events:duty_schedule_edit' event.pk raster.key %}"><i class="fa-solid fa-pen" aria-hidden="true"></i>Raster bearbeiten</a>
+            <form class="inline" method="post" action="{% url 'events:duty_schedule_delete' event.pk raster.key %}"
+                  onsubmit="return confirm('Achtung: Das Zeitraster mit {{ raster.duties|length }} Diensten wird inklusive aller Eintragungen unwiderruflich gelöscht. Einzeldienste bleiben erhalten. Fortfahren?');">
+                {% csrf_token %}
+                <button type="submit" class="btn link"><i class="fa-solid fa-trash" aria-hidden="true"></i>Raster entfernen</button>
+            </form>
+        </div>
+        {% endfor %}{% endif %}
         {% for category, label, groups in duty_groups %}
         <h3 id="{{ category }}-duties">{{ label }}</h3>
         {% if category == "service" %}
