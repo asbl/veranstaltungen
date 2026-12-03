@@ -24,6 +24,13 @@
         <h3 id="{{ category }}-duties">{{ label }}</h3>
         {% if category == "service" %}
             {% for duty_slot in groups %}
+            {% if duty_slot.plain %}
+            <ul class="item-list duty-list">
+                {% for duty in duty_slot.duties %}
+                    {% include "events/_duty_row.html" with show_time=True %}
+                {% endfor %}
+            </ul>
+            {% else %}
             <div class="duty-slot">
                 <h4 class="duty-slot-time">{{ duty_slot.label }} {% include "events/_required_badge.html" with field=duty_slot %}</h4>
                 <ul class="item-list duty-list">
@@ -71,6 +78,7 @@
                     {% endif %}
                 </div>
             </div>
+            {% endif %}
             {% empty %}
             <p class="muted">Noch keine Dienste eingetragen.</p>
             {% endfor %}

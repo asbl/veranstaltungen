@@ -24,18 +24,22 @@ hinzukommt, werden die vorbereiteten Dienste diesem Tag zugeordnet.
   Jeder Dienst kann mehrere Helfer aufnehmen. Springer zählen nicht zur
   regulären Besetzung und sind nur im Dienstplan möglich.
 - Ein angelegtes Raster steht unter „Dienste“ in einer eigenen Zeile und lässt
-  sich dort bearbeiten: Beginn, Ende, Stunden je Zeitraum, Aufgaben, benötigte
-  Personen und Springer werden neu gesetzt. Die vorhandenen Dienste übernehmen
-  die neuen Zeiträume in ihrer Reihenfolge; das Raster lässt sich damit auch auf
-  einen Zeitraum je Tag zusammenziehen, ohne Dienste zu verdoppeln. Überzählige
-  Zeiträume entfallen samt Eintragungen, fehlende kommen hinzu, Aufgaben, die
-  nicht mehr im Raster stehen, verschwinden. „Raster entfernen“ löscht alle
+  sich dort als Tabelle bearbeiten: Zeiträume sind Zeilen, Aufgaben Spalten.
+  Zeiten, Aufgabennamen und benötigte Personen werden direkt geändert; die
+  Eintragungen bleiben dabei an ihrem Dienst. Je Feld legt ein Haken fest, ob es
+  den Dienst gibt. Zeiträume und Aufgaben lassen sich hinzufügen oder
+  entfernen und die Zeiträume gleichmäßig neu aufteilen. Würden Dienste mit
+  Eintragungen gelöscht, nennt das Formular sie und verlangt eine Bestätigung.
+  „Raster entfernen“ löscht alle
   Dienste eines Rasters; Einzeldienste wie Aufbau, Abbau oder „Erster
   Kaffee-Koch Dienst“ gehören keinem Raster an und bleiben erhalten. Wo kein
   Raster gebraucht wird – etwa bei Sommerspielerei und Neujahrsspielerei mit
   Aufbau am Samstag, Abbau am Sonntag, „Erster Kaffee-Koch Dienst“ am Samstag
   und „Volle Müllsäcke mitnehmen“ am Sonntag – werden die Dienste einzeln
   angelegt.
+- Ein Zeitraum nur aus Einzeldiensten (ohne Raster, Springer-Dienst und
+  Springer-Eintragung) erscheint in Übersicht und Ausdruck als schlichte Zeile
+  ohne Springer-Zeile.
 - Alle neuen Endpunkte verwenden den bestehenden Veranstaltungsschutz;
   schreibende Aktionen benötigen Anmeldung und CSRF-Schutz. Die neue Markierung
   für öffentliche Veranstaltungen ändert keine bestehenden Zugangspasswörter.

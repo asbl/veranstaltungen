@@ -11,7 +11,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
@@ -36,7 +36,10 @@ from .forms import (
     BroughtPersonFormSet,
     DeclineForm,
     DutyForm,
+    DutyRasterForm,
     DutyScheduleForm,
+    RasterSlotFormSet,
+    RasterTaskFormSet,
     PlanningItemForm,
     PlanningStatusForm,
     PlanningPeopleForm,
@@ -581,6 +584,9 @@ def _duty_groups(event, user=None):
             # Springer (is_reserve) auf den ersten Dienst des Zeitraums.
             target = springer_duties[0] if springer_duties else regular[0]
             slots.append({
+                # Einzeldienste ohne Raster, Springer-Dienst und Springer-
+                # Eintragung erscheinen als schlichte Zeile.
+                "plain": not springer_duties and not springer_signups and not any(d.schedule for d in regular),
                 "label": slot_label(slot_duties[0], show_day),
                 "sort": sort_key(slot_duties[0]),
                 "duties": regular,
@@ -2725,24 +2731,76 @@ def duty_schedule_create(request, pk):
 
 @login_required
 def duty_schedule_edit(request, pk, schedule):
-    from .planning import schedule_initials, update_duty_grid
+    from .planning import SignupLoss, raster_matrix, raster_version, slot_key, update_duty_grid
     event = get_object_or_404(Event, pk=pk)
     _require_event_access(request, event)
     if not event.can_manage(request.user):
         raise PermissionDenied
-    duties = list(event.duties.filter(schedule=schedule).order_by("start_time", "pk"))
+    duties = list(
+        event.duties.filter(schedule=schedule).select_related("day", "event").prefetch_related("signups").order_by("pk")
+    )
     if not duties:
         raise Http404
-    if request.method == "POST":
-        form = DutyScheduleForm(request.POST, event=event)
-        if form.is_valid():
-            update_duty_grid(schedule=schedule, duties=duties, **form.cleaned_data)
-            messages.success(request, "Dienstplan-Raster aktualisiert.")
-            return _event_detail_anchor(event.pk, "duties-section")
-    else:
-        form = DutyScheduleForm(event=event, initial=schedule_initials(duties))
-    return render(request, "events/planning_form.html", {
-        "event": event, "form": form, "heading": "Dienstplan-Raster bearbeiten", "raster_duties": duties,
+    slots, titles, cells = raster_matrix(duties)
+    version = raster_version(duties)
+    data = request.POST if request.method == "POST" else None
+    task_initial = []
+    for title, series in titles:
+        needed = {duty.needed_people for duty in series}
+        task_initial.append({
+            "orig": title, "title": title,
+            "needed_people": next(iter(needed)) if len(needed) == 1 else None,
+            "mixed": len(needed) > 1,
+        })
+    form = DutyRasterForm(data, event=event, initial={
+        "day": next((duty.day for duty in duties if duty.day_id), None), "version": version,
+    })
+    slot_formset = RasterSlotFormSet(data, prefix="slot", initial=[
+        {"orig": key, "start_time": start, "end_time": stop} for key, (start, stop) in slots
+    ])
+    task_formset = RasterTaskFormSet(data, prefix="task", initial=task_initial)
+    lost = []
+    if data is not None and all([form.is_valid(), slot_formset.is_valid(), task_formset.is_valid()]):
+        slot_entries, task_entries = slot_formset.entries(), task_formset.entries()
+        if form.cleaned_data["version"] != version:
+            form.add_error(None, "Das Raster wurde inzwischen geändert. Bitte lade die Seite neu.")
+        else:
+            try:
+                update_duty_grid(
+                    schedule=schedule, duties=duties, day=form.cleaned_data["day"],
+                    slots=slot_entries, tasks=task_entries,
+                    checked={(row, column) for row in slot_entries for column in task_entries
+                             if f"cell-{row}-{column}" in data},
+                    allow_signup_loss=form.cleaned_data["confirm_signup_loss"],
+                )
+            except SignupLoss as loss:
+                lost = loss.duties
+                form.add_error(None, "Einige Dienste mit Eintragungen würden gelöscht. Bitte unten bestätigen.")
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, "Dienstplan-Raster gespeichert.")
+                return _event_detail_anchor(event.pk, "duties-section")
+    rows = []
+    for row, slot_form in enumerate(slot_formset.forms):
+        row_cells = []
+        for column, task_form in enumerate(task_formset.forms):
+            existing = cells.get((task_form["orig"].value() or "", slot_form["orig"].value() or ""), [])
+            name = f"cell-{row}-{column}"
+            row_cells.append({
+                "name": name,
+                "checked": name in data if data is not None else bool(existing),
+                "signups": sum(len(duty.signups.all()) for duty in existing),
+                "label": f'{task_form["title"].value() or "Neue Aufgabe"}, Zeitraum {row + 1}',
+            })
+        rows.append({"form": slot_form, "cells": row_cells})
+    return render(request, "events/duty_raster_form.html", {
+        "event": event, "form": form, "slot_formset": slot_formset, "task_formset": task_formset,
+        "rows": rows,
+        "lost": [
+            {"duty": duty, "slot": slot_key(duty.start_time, duty.end_time), "signups": len(duty.signups.all())}
+            for duty in lost
+        ],
     })
 
 

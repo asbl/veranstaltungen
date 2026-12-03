@@ -92,53 +92,114 @@ class PlanningTests(TestCase):
         self.assertEqual(self.event.duties.filter(title="Kasse").count(), 6)
         self.assertEqual(self.event.duties.filter(title="Springer").count(), 3)
 
-    def test_schedule_is_editable_without_duplicating_duties(self):
-        day = EventDay.objects.create(event=self.event, date="2026-11-01", start_time=time(10), end_time=time(18))
-        duties = create_duty_grid(
-            event=self.event, titles=["Kasse", "Info"], start_time=time(10), end_time=time(18),
-            slot_hours=2, day=day, create_reserve=True,
-        )
-        signup = DutySignup.objects.create(duty=self.event.duties.get(title="Kasse", start_time=time(10)), user=self.member)
-        url = reverse("events:duty_schedule_edit", args=[self.event.pk, duties[0].schedule])
-        form = self.client.get(url).context["form"]
-        self.assertEqual(form.initial["titles"], "Kasse\nInfo")
-        self.assertEqual(form.initial["day"], day)
-        self.assertEqual(form.initial["start_time"], time(10))
-        self.assertEqual(form.initial["end_time"], time(18))
-        self.assertEqual(form.initial["slot_hours"], 2)
-        self.assertTrue(form.initial["create_reserve"])
-        # Ein einziger Zeitraum je Tag genügt: aus 4 wird 1, ohne neue Dienste.
-        data = {"day": day.pk, "titles": "Kasse\nInfo", "start_time": "10:00", "end_time": "18:00",
-                "slot_hours": "8", "create_reserve": "on"}
-        self.assertEqual(self.client.post(url, data).status_code, 302)
-        self.assertEqual(self.event.duties.count(), 3)
-        self.assertEqual(
-            sorted((d.title, d.start_time, d.end_time) for d in self.event.duties.all()),
-            [("Info", time(10), time(18)), ("Kasse", time(10), time(18)), ("Springer", time(10), time(18))],
-        )
-        self.assertTrue(DutySignup.objects.filter(pk=signup.pk).exists())
+    def raster_data(self, url):
+        """Das unverändert abgeschickte Formular, wie es der Browser sendet."""
+        context = self.client.get(url).context
+        data = {"day": context["form"]["day"].value() or "", "version": context["form"]["version"].value()}
+        for formset in (context["slot_formset"], context["task_formset"]):
+            for field in formset.management_form:
+                data[field.html_name] = field.value()
+            for form in formset:
+                for field in form:
+                    value = field.value()
+                    if hasattr(value, "strftime"):
+                        value = value.strftime("%H:%M")
+                    if value not in (None, False):
+                        data[field.html_name] = "on" if value is True else value
+        for row in context["rows"]:
+            data.update({cell["name"]: "on" for cell in row["cells"] if cell["checked"]})
+        return data
 
-    def test_schedule_edit_keeps_einzedienste_and_grows_slots(self):
+    def raster(self, titles=("Kasse", "Info"), end=14, **kwargs):
+        duties = create_duty_grid(event=self.event, titles=list(titles), start_time=time(10), end_time=time(end), slot_hours=2, **kwargs)
+        return reverse("events:duty_schedule_edit", args=[self.event.pk, duties[0].schedule])
+
+    def state(self):
+        return sorted((d.title, d.start_time.hour, d.end_time.hour) for d in self.event.duties.all())
+
+    def test_raster_edit_unchanged_save_keeps_everything(self):
+        day = EventDay.objects.create(event=self.event, date="2026-11-01", start_time=time(10), end_time=time(18))
+        url = self.raster(day=day)
+        first = self.event.duties.get(title="Kasse", start_time=time(10))
+        first.needed_people = 3
+        first.save()
+        before = list(self.event.duties.order_by("pk").values())
+        self.assertEqual(self.client.post(url, self.raster_data(url)).status_code, 302)
+        self.assertEqual(list(self.event.duties.order_by("pk").values()), before)
+
+    def test_raster_edit_renames_moves_and_toggles_without_losing_signups(self):
         single = Duty.objects.create(event=self.event, title="Erster Kaffee-Koch Dienst", start_time=time(9), end_time=time(10))
-        duties = create_duty_grid(event=self.event, titles=["Kasse"], start_time=time(10), end_time=time(12), slot_hours=2)
-        url = reverse("events:duty_schedule_edit", args=[self.event.pk, duties[0].schedule])
-        data = {"titles": "Kasse\nInfo", "start_time": "10:00", "end_time": "14:00", "slot_hours": "2", "create_reserve": "on"}
+        url = self.raster()
+        duty = self.event.duties.get(title="Kasse", start_time=time(10))
+        signup = DutySignup.objects.create(duty=duty, user=self.member)
+        data = self.raster_data(url)
+        data.update({"task-0-title": "Eintritt", "task-0-needed_people": "2", "slot-0-start_time": "09:00", "slot-0-end_time": "11:00"})
+        del data["cell-1-1"]  # Info gibt es im zweiten Zeitraum nicht.
         self.assertEqual(self.client.post(url, data).status_code, 302)
-        self.assertEqual(self.event.duties.filter(title="Kasse").count(), 2)
-        self.assertEqual(self.event.duties.filter(title="Info").count(), 2)
-        self.assertEqual(self.event.duties.filter(title="Springer").count(), 2)
+        duty.refresh_from_db()
+        self.assertEqual((duty.title, duty.start_time, duty.needed_people), ("Eintritt", time(9), 2))
+        self.assertTrue(DutySignup.objects.filter(pk=signup.pk, duty=duty).exists())
+        self.assertEqual(self.state(), [
+            ("Eintritt", 9, 11), ("Eintritt", 12, 14), ("Erster Kaffee-Koch Dienst", 9, 10),
+            ("Info", 9, 11), ("Springer", 9, 11), ("Springer", 12, 14),
+        ])
         self.assertTrue(Duty.objects.filter(pk=single.pk).exists())
-        # Eine Aufgabe, die nicht mehr im Raster steht, verschwindet mit ihren Zeiträumen.
-        self.client.post(url, {**data, "titles": "Kasse", "create_reserve": ""})
-        self.assertFalse(self.event.duties.filter(title="Info").exists())
-        self.assertFalse(self.event.duties.filter(title="Springer").exists())
+
+    def test_raster_edit_adds_and_removes_rows_and_columns(self):
+        url = self.raster()
+        data = self.raster_data(url)
+        data.update({
+            "slot-TOTAL_FORMS": "4", "task-TOTAL_FORMS": "5",
+            "slot-0-remove": "on",
+            "slot-2-start_time": "14:00", "slot-2-end_time": "15:00",
+            "task-1-remove": "on",
+            "task-3-title": "Küche", "task-3-needed_people": "4",
+            "cell-2-0": "on", "cell-1-3": "on", "cell-2-3": "on",
+            # Unberührte neue Zeile und Spalte (slot-3, task-4) zählen nicht.
+            "cell-3-0": "on", "cell-0-4": "on",
+        })
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertEqual(self.state(), [
+            ("Kasse", 12, 14), ("Kasse", 14, 15), ("Küche", 12, 14), ("Küche", 14, 15), ("Springer", 12, 14),
+        ])
+        self.assertEqual(len(set(self.event.duties.values_list("schedule", flat=True))), 1)
+        self.assertEqual(self.event.duties.get(title="Küche", start_time=time(14)).needed_people, 4)
+
+    def test_raster_edit_asks_before_deleting_signups(self):
+        url = self.raster()
+        signup = DutySignup.objects.create(duty=self.event.duties.get(title="Info", start_time=time(10)), user=self.member)
+        data = {**self.raster_data(url), "task-1-remove": "on", "task-0-title": "Neu"}
+        response = self.client.post(url, data)
+        self.assertContains(response, "samt Eintragungen")
+        self.assertContains(response, "Info, 10:00-12:00 Uhr (1 eingetragen)")
+        self.assertEqual(self.event.duties.count(), 6)
+        self.assertFalse(self.event.duties.filter(title="Neu").exists())
+        self.assertEqual(self.client.post(url, {**data, "confirm_signup_loss": "on"}).status_code, 302)
+        self.assertFalse(DutySignup.objects.filter(pk=signup.pk).exists())
+        self.assertEqual(self.event.duties.count(), 4)
+
+    def test_raster_edit_rejects_invalid_and_stale_input(self):
+        url = self.raster()
+        data = self.raster_data(url)
+        empty = {key: value for key, value in data.items() if not key.startswith("cell-")}
+        for change, message in (
+            ({"slot-0-end_time": "09:00"}, "Das Ende muss nach dem Beginn liegen."),
+            ({"slot-1-start_time": "10:00", "slot-1-end_time": "12:00"}, "Ein Zeitraum steht doppelt"),
+            ({"task-1-title": "kasse"}, "Eine Aufgabe steht doppelt"),
+            ({"task-1-title": ""}, "Bitte die Aufgabe benennen."),
+        ):
+            self.assertContains(self.client.post(url, {**data, **change}), message)
+        self.assertContains(self.client.post(url, empty), "Raster wäre danach leer")
+        self.event.duties.filter(title="Info").update(needed_people=5)
+        self.assertContains(self.client.post(url, data), "inzwischen geändert")
+        self.assertEqual(self.event.duties.count(), 6)
 
     def test_schedule_edit_and_delete_are_orga_only(self):
         duties = create_duty_grid(event=self.event, titles=["Kasse"], start_time=time(10), end_time=time(12), slot_hours=2)
         key = duties[0].schedule
         edit = reverse("events:duty_schedule_edit", args=[self.event.pk, key])
         delete = reverse("events:duty_schedule_delete", args=[self.event.pk, key])
-        data = {"titles": "Kasse", "start_time": "10:00", "end_time": "12:00", "slot_hours": "2"}
+        data = self.raster_data(edit)
         self.client.force_login(self.member)
         self.assertEqual(self.client.get(edit).status_code, 403)
         self.assertEqual(self.client.post(edit, data).status_code, 403)
@@ -156,6 +217,16 @@ class PlanningTests(TestCase):
         self.assertContains(self.client.get(url), "Raster bearbeiten")
         self.client.force_login(self.member)
         self.assertNotContains(self.client.get(url), "Raster bearbeiten")
+
+    def test_single_duties_are_listed_without_springer(self):
+        Duty.objects.create(event=self.event, title="Erster Kaffee-Koch Dienst", start_time=time(9))
+        detail = reverse("events:event_detail", args=[self.event.pk])
+        printout = reverse("events:duty_print", args=[self.event.pk])
+        self.assertNotContains(self.client.get(detail), "Als Springer eintragen")
+        self.assertNotContains(self.client.get(printout), "Springer</span>")
+        create_duty_grid(event=self.event, titles=["Kasse"], start_time=time(10), end_time=time(12), slot_hours=2, create_reserve=False)
+        self.assertContains(self.client.get(detail), "Als Springer eintragen", count=1)
+        self.assertContains(self.client.get(printout), "Springer</span>", count=1)
 
     def test_migration_adopts_existing_rasters_and_keeps_einzedienste(self):
         import importlib

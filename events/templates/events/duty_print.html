@@ -33,11 +33,13 @@
                             {% for duty in duty_slot.duties %}
                                 {% include "events/_duty_print_row.html" %}
                             {% endfor %}
+                            {% if not duty_slot.plain %}
                             <tr>
                                 <td class="col-duty"><span class="duty-title">Springer</span></td>
                                 <td>{% include "events/_duty_print_people.html" with signups=duty_slot.springer_signups %}</td>
                                 <td class="col-count">{{ duty_slot.springer_signups|length }}</td>
                             </tr>
+                            {% endif %}
                         </tbody>
                     {% endfor %}
                 {% else %}

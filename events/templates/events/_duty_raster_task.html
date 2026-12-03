@@ -1,0 +1,8 @@
+<th scope="col" class="raster-task" data-column="{{ column }}">
+    {{ task.orig }}{{ task.mixed }}
+    {{ task.title.errors }}{{ task.needed_people.errors }}
+    <label>Aufgabe {{ task.title }}</label>
+    <label>Personen {{ task.needed_people }}</label>
+    {% if task.mixed.value %}<span class="muted small">je Zeitraum verschieden; leer lassen zum Beibehalten</span>{% endif %}
+    <label class="delete-field">{{ task.remove }} Aufgabe entfernen</label>
+</th>

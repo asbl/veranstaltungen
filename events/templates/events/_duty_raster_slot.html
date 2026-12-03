@@ -1,0 +1,7 @@
+<th scope="row" class="raster-slot">
+    {{ slot.orig }}
+    {{ slot.non_field_errors }}{{ slot.start_time.errors }}{{ slot.end_time.errors }}
+    <label>Beginn {{ slot.start_time }}</label>
+    <label>Ende {{ slot.end_time }}</label>
+    <label class="delete-field">{{ slot.remove }} Zeitraum entfernen</label>
+</th>

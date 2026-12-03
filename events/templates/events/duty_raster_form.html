@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Dienstplan-Raster bearbeiten{% endblock %}
+{% block content %}
+<h1>Dienstplan-Raster bearbeiten – {{ event.title }}</h1>
+<form method="post" class="card" id="duty-raster-form" novalidate>
+    {% csrf_token %}
+    {% if form.errors or slot_formset.total_error_count or task_formset.total_error_count %}
+        <div class="form-error-summary" role="alert" tabindex="-1">
+            <strong>Speichern nicht möglich</strong>
+            <p>Deine Eingaben sind weiterhin im Formular enthalten.</p>
+            {{ form.non_field_errors }}{{ slot_formset.non_form_errors }}{{ task_formset.non_form_errors }}
+        </div>
+    {% endif %}
+    {{ form.version }}
+    {{ slot_formset.management_form }}
+    {{ task_formset.management_form }}
+    <p class="form-row">
+        {{ form.day.errors }}
+        <label for="{{ form.day.id_for_label }}">{{ form.day.label }}</label>
+        {{ form.day }}
+    </p>
+    <p class="muted">Jede Zeile ist ein Zeitraum, jede Spalte eine Aufgabe. Zeiten und Namen kannst du direkt
+        ändern, Eintragungen wandern dabei mit. Ein Haken heißt: Diesen Dienst gibt es. Die Aufgabe „Springer“
+        erscheint in der Übersicht als Springer-Zeile je Zeitraum.</p>
+    <div class="table-scroll">
+        <table class="raster-table">
+            <thead>
+                <tr>
+                    <th scope="col">Zeitraum</th>
+                    {% for task in task_formset %}
+                        {% include "events/_duty_raster_task.html" with column=forloop.counter0 %}
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    <tr data-row="{{ forloop.counter0 }}">
+                        {% include "events/_duty_raster_slot.html" with slot=row.form %}
+                        {% for cell in row.cells %}
+                            <td data-column="{{ forloop.counter0 }}">
+                                <label class="raster-cell">
+                                    <input type="checkbox" name="{{ cell.name }}" {% if cell.checked %}checked{% endif %} aria-label="{{ cell.label }}">
+                                    {% if cell.signups %}<span class="pill">{{ cell.signups }} eingetragen</span>{% endif %}
+                                </label>
+                            </td>
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="raster-add" data-raster-script hidden>
+        <button type="button" class="btn secondary" data-add-slot><i class="fa-solid fa-plus" aria-hidden="true"></i>Zeitraum hinzufügen</button>
+        <button type="button" class="btn secondary" data-add-task><i class="fa-solid fa-plus" aria-hidden="true"></i>Aufgabe hinzufügen</button>
+    </p>
+    <details class="form-more-options" data-raster-script hidden>
+        <summary>Zeiträume gleichmäßig neu aufteilen</summary>
+        <div class="raster-split">
+            <label>Von <input type="time" data-split-start></label>
+            <label>Bis <input type="time" data-split-end></label>
+            <label>Stunden je Zeitraum <input type="number" min="0.25" max="24" step="0.25" value="2" data-split-hours></label>
+            <button type="button" class="btn secondary" data-split>In die Tabelle übernehmen</button>
+        </div>
+        <p class="muted small" data-split-message role="status">Die Zeilen erhalten der Reihe nach die neuen Zeiten. Überzählige werden zum Entfernen markiert. Gespeichert wird erst mit „Speichern“.</p>
+    </details>
+    <noscript><p class="muted small">Zum Hinzufügen von Zeiträumen und Aufgaben wird JavaScript benötigt.</p></noscript>
+    {% if lost %}
+        <div class="form-error-summary">
+            <strong>Diese Dienste haben Eintragungen und würden gelöscht:</strong>
+            <ul>{% for entry in lost %}<li>{{ entry.duty.title }}, {{ entry.slot }} Uhr ({{ entry.signups }} eingetragen)</li>{% endfor %}</ul>
+            <label>{{ form.confirm_signup_loss }} {{ form.confirm_signup_loss.label }}</label>
+        </div>
+    {% endif %}
+    <button type="submit" class="btn"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Speichern</button>
+    <a class="btn secondary" href="{% url 'events:event_detail' event.pk %}#duties-section">Abbrechen</a>
+
+    <template data-slot-template>{% include "events/_duty_raster_slot.html" with slot=slot_formset.empty_form %}</template>
+    <template data-task-template>{% include "events/_duty_raster_task.html" with task=task_formset.empty_form column="__prefix__" %}</template>
+</form>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'events/js/duty-raster.js' %}"></script>{% endblock %}

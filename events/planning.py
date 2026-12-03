@@ -1,5 +1,6 @@
 """Reusable scheduling built on the existing duty and signup models."""
 from datetime import date, datetime, timedelta
+from hashlib import sha256
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -108,78 +109,98 @@ def duty_schedules(event):
     return schedules
 
 
-def schedule_initials(duties):
-    """Anfangswerte für das Bearbeiten eines Rasters, abgeleitet aus den
-    vorhandenen Diensten: Zeitspanne, Stunden je Zeitraum, Aufgaben und ob es
-    einen Springer-Dienst gibt."""
-    duties = list(duties)
-    slots = sorted({(d.start_time, d.end_time) for d in duties if d.start_time and d.end_time})
-    hours = None
-    if slots:
-        start, stop = slots[0]
-        hours = round((_minutes(stop) - _minutes(start)) / 60, 2)
-    needed = {duty.needed_people for duty in duties}
-    return {
-        "day": next((duty.day for duty in duties if duty.day_id), None),
-        "start_time": slots[0][0] if slots else None,
-        "end_time": slots[-1][1] if slots else None,
-        "slot_hours": hours,
-        "titles": "\n".join(dict.fromkeys(duty.title for duty in duties if duty.title != RESERVE_TITLE)),
-        "needed_people": needed.pop() if len(needed) == 1 else None,
-        "create_reserve": any(duty.title == RESERVE_TITLE for duty in duties),
-    }
+def slot_key(start, stop):
+    """Zeitraum eines Dienstes als Text, wie ihn das Raster-Formular mitführt."""
+    return "-".join(f"{value:%H:%M}" if value else "" for value in (start, stop))
+
+
+def raster_matrix(duties):
+    """Ein Raster als Tabelle: Zeiträume (Zeilen, chronologisch), Aufgaben
+    (Spalten, in Anlagereihenfolge, Springer zuletzt) und die Dienste je Feld."""
+    cells = {}
+    slots = {}
+    titles = {}
+    for duty in sorted(duties, key=lambda item: item.pk):
+        key = slot_key(duty.start_time, duty.end_time)
+        slots[key] = (duty.start_time, duty.end_time)
+        titles.setdefault(duty.title, []).append(duty)
+        cells.setdefault((duty.title, key), []).append(duty)
+    ordered_slots = sorted(slots.items(), key=lambda item: item[0] if item[1][0] else "~")
+    ordered_titles = sorted(titles.items(), key=lambda item: item[0] == RESERVE_TITLE)
+    return ordered_slots, ordered_titles, cells
+
+
+def raster_version(duties):
+    """Prüfsumme des Rasters; erkennt Änderungen seit dem Öffnen des Formulars."""
+    state = sorted(
+        (d.pk, d.title, slot_key(d.start_time, d.end_time), d.day_id or 0, d.needed_people or 0)
+        for d in duties
+    )
+    return sha256(repr(state).encode()).hexdigest()[:16]
+
+
+class SignupLoss(Exception):
+    """Das Speichern würde Dienste mit Eintragungen löschen."""
+
+    def __init__(self, duties):
+        super().__init__(duties)
+        self.duties = duties
 
 
 @transaction.atomic
-def update_duty_grid(*, schedule, duties, day, start_time, end_time, slot_hours, titles,
-                     needed_people=None, create_reserve=True, reserve_title=RESERVE_TITLE):
-    """Ein bestehendes Zeitraster zuschneiden, statt es zu verdoppeln.
+def update_duty_grid(*, schedule, duties, day, slots, tasks, checked, allow_signup_loss=False):
+    """Ein bestehendes Zeitraster Feld für Feld ändern.
 
-    Die Zeiträume werden aus Beginn, Ende und Stunden je Zeitraum neu berechnet.
-    Jeder Dienst behält seinen Platz in der Reihe seiner Aufgabe: der erste
-    Dienst einer Aufgabe erhält den ersten Zeitraum, der zweite den zweiten und
-    so fort. Überzählige Dienste entfallen samt Eintragungen, fehlende Zeiträume
-    kommen hinzu. So lässt sich ein Raster auch auf einen Zeitraum je Tag
-    zusammenziehen; Einzeldienste außerhalb des Rasters bleiben unberührt."""
+    ``slots`` sind die Zeilen (``orig``, ``start_time``, ``end_time``,
+    ``remove``), ``tasks`` die Spalten (``orig``, ``title``, ``needed_people``,
+    ``mixed``, ``remove``) und ``checked`` die angekreuzten Felder als
+    (Zeilen-, Spaltennummer). ``orig`` benennt den bisherigen Zeitraum bzw.
+    die bisherige Aufgabe: So bleiben Dienste samt Eintragungen erhalten, wenn
+    eine Zeit verschoben oder eine Aufgabe umbenannt wird. Abgewählte Felder
+    und entfernte Zeilen oder Spalten löschen ihre Dienste; mit Eintragungen
+    nur, wenn ``allow_signup_loss`` gesetzt ist, sonst ``SignupLoss``."""
     duties = list(duties)
     if not duties:
         raise ValidationError("Dieses Raster enthält keine Dienste mehr.")
     event = duties[0].event
+    if day and day.event_id != event.pk:
+        raise ValidationError("Der Tag gehört nicht zu dieser Veranstaltung.")
     category = duties[0].category
-    wanted = list(dict.fromkeys(title for title in titles if title))
-    if not wanted:
-        raise ValidationError("Mindestens ein Dienst ist erforderlich.")
-    if create_reserve and reserve_title not in wanted:
-        wanted.append(reserve_title)
-    slots = slot_bounds(start_time, end_time, slot_hours)
-    by_title = {}
-    for duty in sorted(duties, key=lambda item: (item.start_time or datetime.min.time(), item.pk)):
-        by_title.setdefault(duty.title, []).append(duty)
-    for title in wanted:
-        series = by_title.pop(title, [])
-        for index, (slot_start, slot_stop) in enumerate(slots):
-            if index < len(series):
-                duty = series[index]
-                duty.day = day
-                duty.start_time = slot_start
-                duty.end_time = slot_stop
-                duty.needed_people = needed_people
-                duty.save(update_fields=["day", "start_time", "end_time", "needed_people"])
+    _, titles, cells = raster_matrix(duties)
+    descriptions = {title: series[0].description for title, series in titles}
+    changes, creations, deletions = [], [], []
+    for row, slot in slots.items():
+        for column, task in tasks.items():
+            existing = cells.get((task["orig"], slot["orig"]), []) if task["orig"] and slot["orig"] else []
+            if slot["remove"] or task["remove"] or (row, column) not in checked:
+                deletions.extend(existing)
                 continue
-            Duty.objects.create(
-                event=event, category=category, title=title, day=day, start_time=slot_start,
-                end_time=slot_stop, needed_people=needed_people, schedule=schedule,
-            )
-        for duty in series[len(slots):]:
-            duty.delete()
-    for series in by_title.values():
-        for duty in series:
-            duty.delete()
+            values = {
+                "title": task["title"], "day": day,
+                "start_time": slot["start_time"], "end_time": slot["end_time"],
+            }
+            # Unterschiedliche Zielzahlen innerhalb einer Aufgabe bleiben
+            # stehen, solange das Feld leer bleibt.
+            if task["needed_people"] is not None or not task["mixed"]:
+                values["needed_people"] = task["needed_people"]
+            if existing:
+                changes.extend((duty, values) for duty in existing)
+            else:
+                creations.append({**values, "description": descriptions.get(task["orig"], "")})
+    if not creations and len(deletions) == len(duties):
+        raise ValidationError("Das Raster wäre danach leer. Dafür gibt es „Raster entfernen“.")
+    lost = [duty for duty in deletions if duty.signups.exists()]
+    if lost and not allow_signup_loss:
+        raise SignupLoss(lost)
+    for duty in deletions:
+        duty.delete()
+    for duty, values in changes:
+        for field, value in values.items():
+            setattr(duty, field, value)
+        duty.save(update_fields=list(values))
+    for values in creations:
+        Duty.objects.create(event=event, category=category, schedule=schedule, **values)
     return event
-
-
-def _minutes(value):
-    return value.hour * 60 + value.minute
 
 
 def _schedule_label(day, slots):

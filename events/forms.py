@@ -860,6 +860,106 @@ class DutyScheduleForm(forms.Form):
         return cleaned_data
 
 
+class DutyRasterForm(forms.Form):
+    """Kopfdaten beim Bearbeiten eines Rasters; Zeilen und Spalten kommen aus
+    RasterSlotFormSet und RasterTaskFormSet."""
+
+    day = DaySingleChoiceField(
+        queryset=EventDay.objects.none(), label="Tag", required=False, empty_label="Kein bestimmter Tag"
+    )
+    version = forms.CharField(widget=forms.HiddenInput)
+    confirm_signup_loss = forms.BooleanField(label="Ja, diese Dienste samt Eintragungen löschen", required=False)
+
+    def __init__(self, *args, event=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if event is not None:
+            self.fields["day"].queryset = event.days.all()
+
+
+class RasterSlotForm(forms.Form):
+    """Eine Zeile des Rasters: ein Zeitraum."""
+
+    orig = forms.CharField(required=False, widget=forms.HiddenInput)
+    start_time = forms.TimeField(
+        label="Beginn", required=False, widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M")
+    )
+    end_time = forms.TimeField(
+        label="Ende", required=False, widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M")
+    )
+    remove = forms.BooleanField(label="entfernen", required=False)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("remove") and not self.errors:
+            start, end = cleaned.get("start_time"), cleaned.get("end_time")
+            if not start or not end:
+                raise ValidationError("Beginn und Ende angeben.")
+            if start >= end:
+                raise ValidationError("Das Ende muss nach dem Beginn liegen.")
+        return cleaned
+
+
+class RasterTaskForm(forms.Form):
+    """Eine Spalte des Rasters: eine Aufgabe."""
+
+    orig = forms.CharField(required=False, widget=forms.HiddenInput)
+    title = forms.CharField(label="Aufgabe", max_length=200, required=False)
+    needed_people = forms.IntegerField(label="Personen", min_value=1, required=False)
+    mixed = forms.BooleanField(required=False, widget=forms.HiddenInput)
+    remove = forms.BooleanField(label="entfernen", required=False)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("remove") and not cleaned.get("title") and "title" not in self.errors:
+            self.add_error("title", "Bitte die Aufgabe benennen.")
+        return cleaned
+
+
+class BaseRasterFormSet(forms.BaseFormSet):
+    """Unberührte neue Zeilen oder Spalten zählen nicht; Doppelte sind ein
+    Fehler, weil sie im Raster nicht unterscheidbar wären."""
+
+    def entries(self):
+        return {
+            index: form.cleaned_data for index, form in enumerate(self.forms)
+            if form.cleaned_data and (form.cleaned_data.get("orig") or not form.cleaned_data.get("remove"))
+        }
+
+    def clean(self):
+        if any(self.errors):
+            return
+        seen, originals = set(), set()
+        for entry in self.entries().values():
+            if entry["orig"]:
+                if entry["orig"] in originals:
+                    raise ValidationError("Das Formular ist widersprüchlich. Bitte lade die Seite neu.")
+                originals.add(entry["orig"])
+            if entry["remove"]:
+                continue
+            key = self.identity(entry)
+            if key in seen:
+                raise ValidationError(self.duplicate_message)
+            seen.add(key)
+
+
+class BaseRasterSlotFormSet(BaseRasterFormSet):
+    duplicate_message = "Ein Zeitraum steht doppelt im Raster."
+
+    def identity(self, entry):
+        return (entry["start_time"], entry["end_time"])
+
+
+class BaseRasterTaskFormSet(BaseRasterFormSet):
+    duplicate_message = "Eine Aufgabe steht doppelt im Raster."
+
+    def identity(self, entry):
+        return entry["title"].casefold()
+
+
+RasterSlotFormSet = forms.formset_factory(RasterSlotForm, formset=BaseRasterSlotFormSet, extra=0, max_num=100, validate_max=True)
+RasterTaskFormSet = forms.formset_factory(RasterTaskForm, formset=BaseRasterTaskFormSet, extra=0, max_num=30, validate_max=True)
+
+
 class AdvertIdentityForm(forms.ModelForm):
     class Meta:
         from .models import AdvertIdentity
