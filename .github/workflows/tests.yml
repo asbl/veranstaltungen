@@ -41,6 +41,10 @@ jobs:
       SITE_DOMAIN: localhost
       DJANGO_DEBUG: "1"
       EMAIL_BACKEND_MODE: console
+      # logs/ ist nicht versioniert (leere Verzeichnisse kennt Git nicht) -
+      # ohne diese Zeile scheitert schon `manage.py check` am Log-Handler.
+      APP_LOG_FILE: /tmp/app.jsonl
+      APP_LOG_HOST_PATH: /tmp/app.jsonl
 
     steps:
       - uses: actions/checkout@v4
