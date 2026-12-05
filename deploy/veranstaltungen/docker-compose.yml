@@ -1,0 +1,68 @@
+# Produktivstand der Instanz veranstaltungen (usinger-spielerei.de).
+# Liegt auf dem Server unter /home/containers/projects/veranstaltungen/docker-compose.yml.
+# Kein Traefik: Host-nginx -> 127.0.0.1:18240. Werte kommen aus .env.
+# Änderungen hier committen und auf dem Server nachziehen - scripts/deploy.sh
+# überträgt nur app/, nicht diese Datei (siehe deploy/README.md).
+name: veranstaltungen
+
+services:
+  db:
+    security_opt:
+      - no-new-privileges:true
+    image: vv-db:20261124
+    container_name: veranstaltungen_db
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-veranstaltungen}
+      POSTGRES_USER: ${POSTGRES_USER:-veranstaltungen}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    security_opt:
+      - no-new-privileges:true
+    image: "local/container-security:python-de68c0f178e5bf7f4549"
+    container_name: veranstaltungen_web
+    restart: unless-stopped
+    command: sh -c "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    ports:
+      - "127.0.0.1:18240:8000"
+    volumes:
+      - ./app:/app
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  cron:
+    security_opt:
+      - no-new-privileges:true
+    image: "local/container-security:python-de68c0f178e5bf7f4549"
+    container_name: veranstaltungen_cron
+    restart: unless-stopped
+    command: sh -c "while true; do python manage.py sync_bgg_games; python manage.py send_idea_comment_notifications; python manage.py prune_unconfirmed_accounts; python manage.py auto_translate_games; python manage.py send_error_report; sleep 300; done"
+    volumes:
+      - ./app:/app
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    depends_on:
+      - db
+      - web
+
+volumes:
+  db_data:

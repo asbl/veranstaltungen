@@ -25,6 +25,11 @@
 # Voraussetzungen: SSH-Zugang zum Server (DEPLOY_SSH_HOST), dort
 # passwortloses sudo für den Anmeldebenutzer und rootless Docker unter dem
 # Benutzer DEPLOY_RUN_USER.
+#
+# Vor dem Ausrollen prüft das Skript, ob der Commit gepusht ist, ob der lokale
+# Branch hinter origin liegt und (mit --require-ci) ob die GitHub-Actions-
+# Testsuite für genau diesen Commit grün ist. Warnungen sind Standard,
+# --require-pushed und --require-ci machen daraus einen Abbruch.
 set -euo pipefail
 
 SSH_HOST="${DEPLOY_SSH_HOST:-migration-new}"
@@ -34,6 +39,9 @@ REMOTE_BASE="${DEPLOY_REMOTE_BASE:-/home/containers/projects}"
 # und Gunicorn-Start, bevor sie 200 liefern.
 VERIFY_TRIES="${DEPLOY_VERIFY_TRIES:-20}"
 VERIFY_DELAY="${DEPLOY_VERIFY_DELAY:-3}"
+# So lange wartet --require-ci auf ein laufendes Urteil (Sekunden).
+CI_WAIT="${DEPLOY_CI_WAIT:-600}"
+WORKFLOW="tests.yml"
 
 # Name | Wurzelverzeichnis | Compose-Datei | Art | Image-Tag-Präfix (nur build)
 #   bind  = Code wird in den Container eingehängt, Neustart genügt
@@ -47,11 +55,87 @@ REF=""
 DRY_RUN=0
 ALLOW_DIRTY=0
 VERIFY=1
+REQUIRE_PUSHED=0
+REQUIRE_CI=0
 REQUESTED=()
 
 die() { printf '\033[31mFehler:\033[0m %s\n' "$*" >&2; exit 1; }
 say() { printf '\033[36m==>\033[0m %s\n' "$*"; }
 step() { printf '    %s\n' "$*"; }
+warn() { printf '\033[33mHinweis:\033[0m %s\n' "$*" >&2; }
+
+# Ist der auszurollende Commit in origin/main? Existiert er nur lokal, fehlt er
+# auf GitHub - wer von dort neu aufsetzt, bekommt einen anderen Stand.
+check_origin() {
+  if ! git fetch --quiet origin 2>/dev/null; then
+    warn "git fetch origin fehlgeschlagen - Herkunft des Commits ungeprüft"
+    return 0
+  fi
+  if git rev-parse --verify --quiet origin/main >/dev/null \
+    && git merge-base --is-ancestor "$COMMIT" origin/main 2>/dev/null; then
+    step "Commit ist in origin/main enthalten"
+  else
+    warn "$SHORT ist nicht in origin/main - dieser Stand existiert nur lokal"
+    if [ "$REQUIRE_PUSHED" = 1 ]; then
+      die "$SHORT ist nicht gepusht (--require-pushed)"
+    fi
+  fi
+
+  local upstream behind
+  upstream="$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
+  if [ -n "$upstream" ]; then
+    behind="$(git rev-list --count "HEAD..$upstream" 2>/dev/null || echo 0)"
+    if [ "${behind:-0}" -gt 0 ]; then
+      warn "lokaler Branch liegt $behind Commit(s) hinter $upstream - erst ziehen, dann ausrollen"
+    fi
+  fi
+}
+
+# Urteil der GitHub-Actions-Testsuite für genau diesen Commit.
+check_ci() {
+  if [ "$REQUIRE_CI" = 1 ]; then
+    command -v gh >/dev/null || die "--require-ci braucht die GitHub-CLI (gh)"
+  fi
+
+  local run status conclusion id waited=0
+  run="$(gh run list --workflow="$WORKFLOW" --commit "$COMMIT" --limit 1 \
+      --json databaseId,status,conclusion \
+      --jq '.[0] | "\(.status)\t\(.conclusion)\t\(.databaseId)"' 2>/dev/null || true)"
+  if [ -z "$run" ]; then
+    if [ "$REQUIRE_CI" = 1 ]; then
+      die "kein Lauf von $WORKFLOW für $SHORT gefunden (gepusht?)"
+    fi
+    step "kein CI-Lauf zu $SHORT gefunden"
+    return 0
+  fi
+
+  IFS=$'\t' read -r status conclusion id <<< "$run"
+  while [ "$status" != "completed" ]; do
+    if [ "$waited" -ge "$CI_WAIT" ]; then
+      warn "CI-Lauf $id ist nach ${CI_WAIT}s noch nicht fertig ($status)"
+      if [ "$REQUIRE_CI" = 1 ]; then
+        die "CI-Urteil fehlt (--require-ci, Lauf $id)"
+      fi
+      return 0
+    fi
+    step "warte auf CI-Lauf $id ($status, ${waited}s)"
+    sleep 10
+    waited=$((waited + 10))
+    run="$(gh run list --workflow="$WORKFLOW" --commit "$COMMIT" --limit 1 \
+        --json databaseId,status,conclusion \
+        --jq '.[0] | "\(.status)\t\(.conclusion)\t\(.databaseId)"' 2>/dev/null || true)"
+    IFS=$'\t' read -r status conclusion id <<< "$run"
+  done
+
+  if [ "$conclusion" = "success" ]; then
+    step "CI-Lauf $id: success"
+    return 0
+  fi
+  warn "CI-Lauf $id für $SHORT ist $conclusion (gh run view $id --log-failed)"
+  if [ "$REQUIRE_CI" = 1 ]; then
+    die "Testsuite nicht grün (--require-ci, Lauf $id)"
+  fi
+}
 
 usage() {
   cat <<'TXT'
@@ -59,11 +143,17 @@ Aufruf: scripts/deploy.sh [Instanz ...] [Optionen]
 
 Ohne Instanzangabe werden alle Instanzen ausgerollt.
 
-  --ref <rev>    Revision ausrollen statt HEAD (Rollback)
-  --dry-run      nur anzeigen, nichts verändern
-  --allow-dirty  auch mit uncommitteten Änderungen ausrollen
-  --no-verify    Erreichbarkeitsprüfung überspringen
-  -h, --help     diese Hilfe
+  --ref <rev>        Revision ausrollen statt HEAD (Rollback)
+  --dry-run          nur anzeigen, nichts verändern
+  --allow-dirty      auch mit uncommitteten Änderungen ausrollen
+  --no-verify        Erreichbarkeitsprüfung überspringen
+  --require-pushed   abbrechen, wenn der Commit nicht in origin/main liegt
+  --require-ci       abbrechen, wenn die Testsuite für den Commit nicht grün ist
+  -h, --help         diese Hilfe
+
+Vor jedem Ausrollen wird gewarnt, wenn der Commit nicht in origin/main liegt,
+der lokale Branch hinter origin liegt oder eine Compose-Datei auf dem Server
+von der Vorlage unter deploy/ abweicht.
 TXT
   exit 0
 }
@@ -74,6 +164,8 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1; shift ;;
     --allow-dirty) ALLOW_DIRTY=1; shift ;;
     --no-verify) VERIFY=0; shift ;;
+    --require-pushed) REQUIRE_PUSHED=1; shift ;;
+    --require-ci) REQUIRE_CI=1; shift ;;
     -h|--help) usage ;;
     -*) die "Unbekannte Option: $1" ;;
     *) REQUESTED+=("$1"); shift ;;
@@ -84,11 +176,12 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 if [ ! -d .git ]; then die "$REPO_ROOT ist kein Git-Repository"; fi
 
+DIRTY=0
 if [ -n "$(git status --porcelain)" ]; then
   if [ "$ALLOW_DIRTY" = 0 ]; then
     die "Arbeitsverzeichnis ist nicht sauber - bitte committen oder --allow-dirty nutzen"
   fi
-  say "Achtung: ausgerollt wird der Commit $SHORT - nicht die uncommitteten Änderungen"
+  DIRTY=1
 fi
 
 TARGET_REF="${REF:-HEAD}"
@@ -97,7 +190,12 @@ if ! COMMIT="$(git rev-parse --verify "$TARGET_REF^{commit}" 2>/dev/null)"; then
 fi
 SHORT="$(git rev-parse --short=12 "$COMMIT")"
 say "Deploy aus $REPO_ROOT: $SHORT $(git log -1 --format=%s "$COMMIT")"
+if [ "$DIRTY" = 1 ]; then
+  warn "Arbeitsverzeichnis ist nicht sauber - ausgerollt wird $SHORT, nicht die offenen Änderungen"
+fi
 if [ "$DRY_RUN" = 1 ]; then say "Probelauf - es wird nichts verändert"; fi
+check_origin
+check_ci
 
 # Führt ein Skript (stdin) als RUN_USER auf dem Server aus.
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" "sudo -n -u $RUN_USER bash -s"; }
@@ -109,6 +207,34 @@ wanted() {
     if [ "$name" = "$1" ]; then return 0; fi
   done
   return 1
+}
+
+# Die Compose-Datei auf dem Server gehört dem Betreiber (Ports, Image-Tag,
+# Sicherungen) - das Skript überschreibt sie nicht. Es sagt nur Bescheid, wenn
+# sie von der Vorlage unter deploy/ abweicht, damit die Vorlage nicht
+# stillschweigend falsch wird. Kommentare und der beim Deploy gesetzte
+# Image-Tag fallen beim Vergleich raus; sie sind Absicht, kein Drift.
+compose_drift() {
+  local name="$1" root="$2" compose="$3"
+  local template="deploy/$name/$compose"
+  if [ ! -f "$template" ]; then
+    return 0
+  fi
+  local mine theirs
+  mine="$(compose_signature < "$template")"
+  theirs="$(remote <<EOS | compose_signature
+cat "$root/$compose" 2>/dev/null || true
+EOS
+)"
+  if [ "$mine" = "$theirs" ]; then
+    step "Compose-Datei entspricht deploy/$name/$compose"
+  else
+    warn "Compose-Datei $root/$compose weicht von $template ab - bitte nachziehen (deploy/README.md)"
+  fi
+}
+
+compose_signature() {
+  grep -v '^[[:space:]]*#' | sed -E '/^[[:space:]]*image:.*local\//s#:[A-Za-z0-9._<>-]+$#:<TAG>#' | md5sum | cut -d' ' -f1
 }
 
 if [ "$DRY_RUN" = 0 ]; then
@@ -129,7 +255,7 @@ remove_deleted() {
   : > /tmp/.deploy-deleted.$$
   while IFS= read -r path; do
     case "${path%%/*}" in
-      media|logs|staticfiles|cache|.git)
+      media|logs|staticfiles|cache|.git|.git-retired|.deploy-source)
         skipped=$((skipped + 1))
         continue
         ;;
@@ -165,6 +291,8 @@ deploy_instance() {
     step "würde $SHORT nach $app einspielen und $compose neu erstellen"
     return 0
   fi
+
+  compose_drift "$name" "$root" "$compose"
 
   previous="$(remote <<EOS | tr -d '\r\n'
 cat "$app/.deployed-commit" 2>/dev/null || true

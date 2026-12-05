@@ -189,7 +189,15 @@ scripts/deploy.sh                      # alle Instanzen, HEAD
 scripts/deploy.sh veranstaltungen      # nur eine Instanz
 scripts/deploy.sh --ref e35a4cf        # Rollback auf einen älteren Stand
 scripts/deploy.sh --dry-run            # nur anzeigen, was passieren würde
+scripts/deploy.sh --require-ci         # nur bei grüner Testsuite ausrollen
 ```
+
+Vor dem Ausrollen prüft das Skript die Herkunft des Commits: es warnt, wenn der
+Stand nicht in `origin/main` liegt, wenn der lokale Branch hinter `origin`
+liegt oder wenn eine Compose-Datei auf dem Server von der Vorlage unter
+`deploy/` abweicht. `--require-pushed` und `--require-ci` machen daraus einen
+Abbruch; `--require-ci` wartet bis zu `DEPLOY_CI_WAIT` Sekunden (Standard 600)
+auf das Urteil der Testsuite zum auszurollenden Commit.
 
 Je Instanz liest das Skript den zuletzt ausgelieferten Commit auf dem Server
 (`app/.deployed-commit`), entfernt nur Dateien, die seither gelöscht wurden,
@@ -200,16 +208,26 @@ Instanzen, die ihr Image aus `app/` bauen, bekommen einen neuen Image-Tag
 (`<commit>-<zeit>`), damit der Neubau erzwungen wird; die vorherige
 `compose.yml` bleibt als `compose.yml.before-<commit>` liegen.
 
+Die Compose-Dateien der Instanzen liegen als Vorlage unter `deploy/` (siehe
+[deploy/README.md](deploy/README.md)); ausgerollt wird nur der Code, die
+Compose-Datei auf dem Server bleibt Handarbeit.
+
 Die Instanzen und ihre Pfade stehen oben im Skript (`INSTANCES`). Überschreiben
 lassen sie sich per Umgebung: `DEPLOY_SSH_HOST`, `DEPLOY_RUN_USER`,
-`DEPLOY_REMOTE_BASE`. Voraussetzungen: SSH-Zugang zum Server, dort
-passwortloses sudo und rootless Docker unter dem Container-Benutzer. Ein
+`DEPLOY_REMOTE_BASE`, `DEPLOY_CI_WAIT`. Voraussetzungen: SSH-Zugang zum Server,
+dort passwortloses sudo und rootless Docker unter dem Container-Benutzer. Ein
 sauberes Arbeitsverzeichnis ist Pflicht (`--allow-dirty` rollt trotzdem nur den
 Commit aus).
 
-Nach dem ersten Deploy aus dem lokalen Repo ist der Server-Checkout in
-`/home/containers/projects/veranstaltungen/app` nur noch Ziel und nicht mehr
-Quelle; sein `.git` bleibt als Notnagel liegen.
+Getestet wird auf GitHub: `.github/workflows/tests.yml` startet die Suite bei
+jedem Push gegen ein echtes PostgreSQL (inklusive der zwei Tests, die unter
+SQLite übersprungen werden). Lokal bleibt
+`docker compose exec web python manage.py test` der kurze Weg.
+
+Der Server-Checkout in `/home/containers/projects/veranstaltungen/app` ist nur
+noch Ziel, nicht Quelle: sein Git-Verzeichnis liegt als `.git-retired`
+daneben, `.deploy-source` erklärt das vor Ort. Ein `git pull` dort rollt
+nichts mehr aus.
 
 ## Entwicklung
 
@@ -229,7 +247,8 @@ config/            Django-Projekt (settings, urls, wsgi)
 events/            App: Modelle, Views, Templates, Migrationen, Management-Commands
 templates/         Projekt-Templates (base.html, allauth, legal, account)
 docs/              Doku zu einzelnen Features
-scripts/           Betreiber-Skripte (z. B. DB-Backup)
+deploy/            Produktive Compose-Dateien der Instanzen (Vorlage)
+scripts/           Betreiber-Skripte (Deploy, DB-Backup)
 ```
 
 Hinweis: `events/management/commands/prepare_taunus26.py` und der Abschnitt

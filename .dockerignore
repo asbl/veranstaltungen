@@ -14,6 +14,8 @@ staticfiles/
 # Marker des Deploys (scripts/deploy.sh) - gehören nicht ins Image
 .deployed-commit
 .deployed-at
+.deploy-source
+.git-retired
 .pytest_cache/
 .coverage
 htmlcov/

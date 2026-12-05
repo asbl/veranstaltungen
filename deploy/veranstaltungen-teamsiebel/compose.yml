@@ -1,0 +1,77 @@
+# Produktivstand der Instanz veranstaltungen-teamsiebel (teamsiebel.de).
+# Liegt auf dem Server unter /home/containers/projects/veranstaltungen-teamsiebel/compose.yml.
+# Hier baut web sein Image aus ./app; der Image-Tag wird von scripts/deploy.sh
+# auf <commit>-<zeit> gesetzt - deshalb steht unten ein Platzhalter.
+# Änderungen hier committen und auf dem Server nachziehen (siehe deploy/README.md).
+name: veranstaltungen-teamsiebel
+
+services:
+  db:
+    image: vv-db:20261124
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    # <tag> wird beim Deploy ersetzt (scripts/deploy.sh)
+    image: local/veranstaltungen-teamsiebel:<tag>
+    build: ./app
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: >-
+      sh -ec "python manage.py migrate --noinput &&
+      python manage.py collectstatic --noinput &&
+      exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+    ports:
+      - "127.0.0.1:18241:8000"
+    volumes:
+      - ./app/media:/app/media
+      - ./app/logs:/app/logs
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/', headers={'X-Forwarded-Proto': 'https'}), timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 18
+
+  cron:
+    # <tag> wird beim Deploy ersetzt (scripts/deploy.sh)
+    image: local/veranstaltungen-teamsiebel:<tag>
+    pull_policy: never
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: >-
+      sh -c "while true; do python manage.py sync_bgg_games;
+      python manage.py send_idea_comment_notifications;
+      python manage.py prune_unconfirmed_accounts;
+      python manage.py auto_translate_games;
+      python manage.py send_error_report; sleep 300; done"
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+    volumes:
+      - ./app/logs:/app/logs
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  db_data:

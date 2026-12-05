@@ -1,0 +1,60 @@
+name: Tests
+
+# Testsuite gegen echtes PostgreSQL - so wie in Produktion, inklusive der
+# beiden Tests, die unter SQLite übersprungen werden. Läuft bei jedem Push und
+# bei Pull Requests; scripts/deploy.sh kann den Stand per --require-ci abfragen.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: veranstaltungen
+          POSTGRES_USER: veranstaltungen
+          POSTGRES_PASSWORD: veranstaltungen
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U veranstaltungen -d veranstaltungen"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      POSTGRES_DB: veranstaltungen
+      POSTGRES_USER: veranstaltungen
+      POSTGRES_PASSWORD: veranstaltungen
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      SITE_DOMAIN: localhost
+      DJANGO_DEBUG: "1"
+      EMAIL_BACKEND_MODE: console
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Abhängigkeiten installieren
+        run: pip install -r requirements.txt
+
+      - name: Systemprüfung
+        run: python manage.py check
+
+      - name: Testsuite
+        run: python manage.py test --noinput
