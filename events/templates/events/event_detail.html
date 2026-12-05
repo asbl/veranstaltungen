@@ -23,6 +23,7 @@
             {% if can_manage %}<p class="muted small">Als Orga bleiben Bearbeitung und das Aufheben des Schutzes über „Veranstaltung bearbeiten“ möglich.</p>{% endif %}
         </div>
     {% endif %}
+    {% include "events/_login_hint.html" %}
     {% if user.is_authenticated %}
         {% if first_tracked_visit or recent_changes %}
             <details class="recent-changes feature">

@@ -496,6 +496,118 @@ class EventSectionNavigationTests(TestCase):
         self.assertEqual(response.context["event_user_profiles"], {})
 
 
+class LoginHintTests(TestCase):
+    """Ohne Konto: Seite und Aktionsknöpfe bleiben sichtbar, oben steht der
+    Anmeldeknopf. Erst das Absenden einer Aktion verlangt die Anmeldung."""
+
+    def setUp(self):
+        cache.clear()
+        self.organizer = User.objects.create(username="hint-orga", email="hint-orga@example.com")
+        self.event = Event.objects.create(title="Hinweistest", created_by=self.organizer)
+
+    def login_hint_url(self, event):
+        return f'href="/accounts/login/?next=/{event.pk}/"'
+
+    def test_visitor_without_account_sees_login_button(self):
+        client = Client(SERVER_NAME="localhost")
+
+        response = client.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, 'class="card login-hint"')
+        self.assertContains(response, self.login_hint_url(self.event))
+        # Die Aktionen bleiben offen sichtbar; gefragt wird erst beim Absenden.
+        self.assertContains(response, f'href="/{self.event.pk}/anwesenheit/"')
+        self.assertContains(response, "Frage stellen")
+
+    def test_visitor_with_event_code_sees_login_button(self):
+        self.event.set_access_password("geheim")
+        self.event.save(update_fields=["access_password_hash"])
+        client = Client(SERVER_NAME="localhost")
+        client.post(f"/{self.event.pk}/", {"access_password": "geheim"})
+
+        response = client.get(f"/{self.event.pk}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.login_hint_url(self.event))
+
+    def test_signed_in_account_sees_no_login_button(self):
+        client = Client(SERVER_NAME="localhost")
+        client.force_login(self.organizer)
+
+        response = client.get(f"/{self.event.pk}/")
+
+        self.assertNotContains(response, "login-hint")
+
+    def test_readonly_event_shows_no_login_button(self):
+        finished = Event.objects.create(title="Vorbei", created_by=self.organizer, auto_readonly=True)
+        EventDay.objects.create(event=finished, date=timezone.localdate() - datetime.timedelta(days=3))
+        client = Client(SERVER_NAME="localhost")
+
+        response = client.get(f"/{finished.pk}/")
+
+        self.assertContains(response, "schreibgeschützt")
+        self.assertNotContains(response, "login-hint")
+
+    def test_password_page_shows_no_login_button(self):
+        """Ohne Code gibt es keinen Seiteninhalt - der Hinweis gehört dorthin nicht."""
+        self.event.set_access_password("geheim")
+        self.event.save(update_fields=["access_password_hash"])
+        client = Client(SERVER_NAME="localhost")
+
+        response = client.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, "Bitte gib das Zugangspasswort ein")
+        self.assertNotContains(response, "login-hint")
+
+    def test_login_button_escapes_the_return_path(self):
+        """Query-Strings der Seite landen kodiert im next-Ziel, nie roh im href."""
+        client = Client(SERVER_NAME="localhost")
+
+        response = client.get(f"/{self.event.pk}/?x=%22%3E%3Cscript%3E")
+
+        html = response.content.decode()
+        href = re.search(r'href="(/accounts/login/\?next=[^"]*)"', html).group(1)
+        next_value = href.split("next=", 1)[1]
+        self.assertTrue(next_value.startswith(f"/{self.event.pk}/"))
+        # Ohne Kodierung würde ein Fragezeichen das Ziel abschneiden.
+        self.assertNotIn("?", next_value)
+        self.assertNotIn("<", next_value)
+        self.assertNotIn(">", next_value)
+
+    def test_unlocked_event_needs_no_password_after_login(self):
+        """Der Knopf verspricht den Rückweg auf dieselbe Seite - ohne neues Passwort."""
+        self.event.set_access_password("geheim")
+        self.event.save(update_fields=["access_password_hash"])
+        client = Client(SERVER_NAME="localhost")
+        client.post(f"/{self.event.pk}/", {"access_password": "geheim"})
+
+        client.force_login(self.organizer)  # entspricht login(): neue Sitzungs-ID, Daten bleiben
+        response = client.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, self.event.title)
+        self.assertNotContains(response, "Bitte gib das Zugangspasswort ein")
+        self.assertNotContains(response, "login-hint")
+
+    def test_hint_points_to_the_code_login_when_available(self):
+        """Wer ohne E-Mail-Adresse anmelden will, erfährt hier, wo das geht."""
+        self.event.allow_code_login = True
+        self.event.save(update_fields=["allow_code_login"])
+        client = Client(SERVER_NAME="localhost")
+
+        response = client.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, "das Formular steht weiter unten")
+        self.assertContains(response, "Anmeldung mit Code (ohne E-Mail)")
+
+    def test_no_code_hint_without_code_login(self):
+        client = Client(SERVER_NAME="localhost")
+
+        response = client.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, 'class="card login-hint"')
+        self.assertNotContains(response, "das Formular steht weiter unten")
+
+
 class PotluckRemainingTests(TestCase):
     def setUp(self):
         self.user = User.objects.create(username="alice", email="alice@example.com")

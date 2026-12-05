@@ -1,0 +1,15 @@
+{% if not user.is_authenticated and not event.is_readonly %}
+    <div class="card login-hint">
+        <p>
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+            Du bist nicht angemeldet – stöbern kannst du trotzdem. Für die Anmeldung zur Veranstaltung,
+            Zusagen, Fragen und andere Einträge brauchst du ein Konto.
+        </p>
+        {% if code_login_form %}
+            <p class="muted small">
+                Ohne E-Mail-Adresse geht es mit deinem Zugangscode: das Formular steht weiter unten.
+            </p>
+        {% endif %}
+        <a class="btn" href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}" aria-label="Anmelden mit deinem Konto"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Anmelden</a>
+    </div>
+{% endif %}
