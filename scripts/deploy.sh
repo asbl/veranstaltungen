@@ -189,7 +189,7 @@ set -e
 cd "$root"
 cp -a "$compose" "$compose.before-$SHORT"
 sed -i "s#image: $image_prefix:[^ ]*#image: $tag#g" "$compose"
-sed -n "/image: $image_prefix/p" "$compose" | head -2
+grep -F "image: $image_prefix" "$compose" | head -2
 EOS
     step "Image-Tag: $tag"
     remote <<EOS
