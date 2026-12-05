@@ -61,7 +61,9 @@ Code auf `/accounts/2fa/` sind nur diese Seiten erreichbar:
 Damit gilt der zweite Faktor auch für den Django-Admin-Login (`/admin/`), der
 die Passwortprüfung von Django selbst nutzt. Anmeldungen per E-Mail-Code gelten
 als bestätigt: Der Code stammt bereits aus dem eigenen Postfach, also aus einem
-zweiten Kanal.
+zweiten Kanal. Dasselbe gilt für die Anmeldung mit Code an einer Veranstaltung
+(`Event.allow_code_login`, siehe README): Der Code kommt von der Orga bzw. ist
+der Veranstaltungscode, nicht aus dem Browser.
 
 Technisch merkt sich die Sitzung die Wege (allauth führt dazu
 `account_authentication_methods`): `password`, `code` und `mfa`. Die Regeln

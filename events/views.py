@@ -7,8 +7,10 @@ from urllib.parse import quote
 
 import openpyxl
 from allauth.account.adapter import get_adapter
+from allauth.core import ratelimit
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -26,6 +28,7 @@ from .advert_score import highscore, split_names
 from . import bgg
 from . import translations
 from .account_forms import EventAccessLoginCodeForm, initiate_login_code
+from . import code_login
 from .game_recommendations import MAX_PER_GROUP, game_recommendations
 from .planning import duty_schedules, todo_groups
 from .qr import qr_svg
@@ -44,6 +47,7 @@ from .forms import (
     PlanningStatusForm,
     PlanningPeopleForm,
     EventCloneForm,
+    EventCodeLoginForm,
     EventDayFormSet,
     EventForm,
     EventOrgaForm,
@@ -107,6 +111,9 @@ EVENT_ACCESS_TTL = getattr(settings, "EVENT_ACCESS_TTL", 60 * 60 * 24)
 EVENT_ACCESS_MAX_ATTEMPTS = getattr(settings, "EVENT_ACCESS_MAX_ATTEMPTS", 5)
 EVENT_ACCESS_ATTEMPT_WINDOW = getattr(settings, "EVENT_ACCESS_ATTEMPT_WINDOW", 60 * 15)
 MAX_RECENT_EVENT_CHANGES = 100
+# Der Klartext eines frisch erzeugten Zugangscodes liegt für genau eine
+# Anzeige in der Sitzung (siehe _remember_shown_code).
+CODE_SHOWN_KEY = "event_code_shown"
 
 
 def _log_orga_action(request, event, description):
@@ -393,19 +400,27 @@ def _event_access_cache_key(request, event):
     return f"event-access:{event.pk}:{password_version}:{_event_access_token(request)}"
 
 
-def _event_access_attempt_key(request, event):
-    """Return a privacy-preserving rate-limit key for this client and event."""
+def _event_access_attempt_key(request, event, kind="password"):
+    """Return a privacy-preserving rate-limit key for this client and event.
+
+    ``kind`` trennt die Fehlversuche der beiden Zugangswege: Ein vertippter
+    persönlicher Code soll nicht das Zugangspasswort der Veranstaltung für
+    dieselbe Adresse sperren (und umgekehrt)."""
     client_ip = request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR", "unknown")
     client_fingerprint = hashlib.sha256(client_ip.encode()).hexdigest()[:24]
-    return f"event-access-attempts:{event.pk}:{client_fingerprint}"
+    return f"event-access-attempts:{kind}:{event.pk}:{client_fingerprint}"
 
 
-def _failed_event_access_attempts(request, event):
-    return int(cache.get(_event_access_attempt_key(request, event), 0))
+def _failed_event_access_attempts(request, event, kind="password"):
+    return int(cache.get(_event_access_attempt_key(request, event, kind), 0))
 
 
-def _record_failed_event_access_attempt(request, event):
-    key = _event_access_attempt_key(request, event)
+def _clear_event_access_attempts(request, event, kind="password"):
+    cache.delete(_event_access_attempt_key(request, event, kind))
+
+
+def _record_failed_event_access_attempt(request, event, kind="password"):
+    key = _event_access_attempt_key(request, event, kind)
     if cache.add(key, 1, timeout=EVENT_ACCESS_ATTEMPT_WINDOW):
         return 1
     try:
@@ -443,7 +458,7 @@ def has_unlocked_event(request, event):
 
 def grant_event_access(request, event):
     cache.set(_event_access_cache_key(request, event), True, timeout=EVENT_ACCESS_TTL)
-    cache.delete(_event_access_attempt_key(request, event))
+    _clear_event_access_attempts(request, event)
 
 
 def _require_event_access(request, event):
@@ -601,13 +616,17 @@ def _duty_groups(event, user=None):
     return groups
 
 
-def _render_event_password(request, event, status=None):
-    """Zugangsseite: das bisherige Passwort-Freischalten und - bei
-    Veranstaltungen mit „Bekannte Personen dürfen sich ohne Schlüssel
-    anmelden“ - zusätzlich das Formular für die Anmeldung per E-Mail-Code."""
+def _render_event_password(request, event, status=None, code_login_form=None, code_form=None):
+    """Zugangsseite: das bisherige Passwort-Freischalten und - je nach
+    Einstellung - die Anmeldung per E-Mail-Code („Bekannte Personen dürfen
+    sich ohne Schlüssel anmelden“) sowie die Anmeldung mit Code („Anmeldung
+    nur mit Code, ohne E-Mail“). Übergebene Formulare sind gebunden und werden
+    mit ihren Fehlern angezeigt."""
     context = {"event": event}
-    if event.allow_known_persons_signup:
-        context["code_form"] = EventAccessLoginCodeForm()
+    if code_form is not None or event.allow_known_persons_signup:
+        context["code_form"] = code_form or EventAccessLoginCodeForm()
+    if event.allow_code_login:
+        context["code_login_form"] = code_login_form or EventCodeLoginForm(event=event)
     if status is not None:
         return render(request, "events/event_password.html", context, status=status)
     return render(request, "events/event_password.html", context)
@@ -893,6 +912,13 @@ def event_detail(request, pk=None, slug=None):
         "recent_change_count": recent_change_count,
         "recent_changes_limited": recent_change_count >= MAX_RECENT_EVENT_CHANGES,
         "first_tracked_visit": first_tracked_visit,
+        # Wer die Veranstaltung schon freigeschaltet hat, aber nicht angemeldet
+        # ist, kommt hier mit Code hinein (siehe Event.allow_code_login).
+        "code_login_form": (
+            EventCodeLoginForm(event=event)
+            if event.allow_code_login and not request.user.is_authenticated
+            else None
+        ),
     }
     identities = list(event.advert_identities.all())
     context["advert_identities"] = identities
@@ -931,8 +957,7 @@ def event_access_code_request(request, pk):
         return redirect("events:event_detail", pk=event.pk)
     form = EventAccessLoginCodeForm(request.POST)
     if not form.is_valid():
-        context = {"event": event, "code_form": form}
-        return render(request, "events/event_password.html", context)
+        return _render_event_password(request, event, code_form=form)
     user = getattr(form, "_user", None)
     if user is not None:
         initiate_login_code(request, user, form.cleaned_data["email"])
@@ -949,6 +974,197 @@ def event_access_code_request(request, pk):
     confirm_url = reverse("account_confirm_login_code")
     next_url = reverse("events:event_detail", args=[event.pk])
     return redirect(f"{confirm_url}?next={quote(next_url)}")
+
+
+@require_POST
+def event_code_login(request, pk):
+    """Anmeldung mit Code an der Zugangsseite einer Veranstaltung.
+
+    Ohne E-Mail und ohne Anmeldecode (siehe Event.allow_code_login): Entweder
+    ein persönlicher Code der Orga - er meldet dieselbe Person auch auf einem
+    anderen Gerät an - oder der gemeinsame Veranstaltungscode zusammen mit dem
+    eigenen Namen. Der gemeinsame Code legt dabei ein Konto ohne Adresse an und
+    zeigt einmalig den persönlichen Code dafür, damit ein Gerätewechsel nicht
+    jedes Mal ein neues Konto erzeugt. Falsche Codes zählen wie falsche
+    Zugangspasswörter, damit sich Codes nicht durchprobieren lassen.
+    """
+    event = get_object_or_404(Event, pk=pk)
+    if not event.allow_code_login:
+        raise Http404
+    if request.user.is_authenticated:
+        # Das Formular gehört den nicht angemeldeten Besuchern; ein Absenden
+        # aus einer laufenden Sitzung würde nur das Konto wechseln.
+        return redirect("events:event_detail", pk=event.pk)
+    if _failed_event_access_attempts(request, event, "code") >= EVENT_ACCESS_MAX_ATTEMPTS:
+        messages.error(request, "Zu viele Fehlversuche. Bitte versuche es später erneut.")
+        if has_event_access(request, event):
+            return redirect("events:event_detail", pk=event.pk)
+        return _render_event_password(request, event, status=429)
+    form = EventCodeLoginForm(request.POST, event=event)
+    if not form.is_valid():
+        # Nur ein falscher oder unbekannter Code zählt als Fehlversuch. Wer den
+        # richtigen Code eingibt und nur am Namen scheitert, hat nichts geraten.
+        if form.has_error("code") or form.non_field_errors():
+            _record_failed_event_access_attempt(request, event, "code")
+        if has_event_access(request, event):
+            # Die Veranstaltung ist schon freigeschaltet (Formular auf der
+            # Veranstaltungsseite): dort bleibt man, statt zurück auf die
+            # Zugangsseite geworfen zu werden.
+            for errors in form.errors.values():
+                for error in errors:
+                    messages.error(request, error)
+            return redirect("events:event_detail", pk=event.pk)
+        return _render_event_password(request, event, code_login_form=form)
+    if form.entry is not None:
+        code_login.mark_used(form.entry)
+        user = form.entry.user
+        code_login.login_with_code(request, user)
+        grant_event_access(request, event)
+        _clear_event_access_attempts(request, event, "code")
+        messages.success(request, f"Du bist als {get_display_name(user)} angemeldet.")
+        return redirect("events:event_detail", pk=event.pk)
+    # Jedes Hereinkommen mit dem gemeinsamen Code legt ein Konto an - dieselbe
+    # Bremse wie beim Anlegen über die Anmeldeseite (ACCOUNT_RATE_LIMITS).
+    if not ratelimit.consume(request, action="auto_signup"):
+        messages.error(
+            request,
+            "Gerade kann kein neues Konto angelegt werden. Bitte versuche es später noch einmal.",
+        )
+        if has_event_access(request, event):
+            return redirect("events:event_detail", pk=event.pk)
+        return _render_event_password(request, event)
+    user = code_login.create_code_account(form.account_name)
+    code = code_login.set_code(event, user)
+    code_login.login_with_code(request, user)
+    grant_event_access(request, event)
+    _clear_event_access_attempts(request, event, "code")
+    messages.success(request, f"Du bist als {get_display_name(user)} angemeldet.")
+    _remember_shown_code(request, event=event, user=user, code=code, first_login=True)
+    return redirect("events:event_code_created", pk=event.pk)
+
+
+def _remember_shown_code(request, *, event, user, code, first_login=False, back_to_codes=False):
+    """Hält den Klartext für genau eine Anzeige in der Sitzung.
+
+    Die Seite, die den Code zeigt, wird danach per GET aufgerufen: Ein
+    Neuladen darf weder ein zweites Konto anlegen noch einen gerade
+    ausgegebenen Code still ersetzen.
+    """
+    request.session[CODE_SHOWN_KEY] = {
+        "event": event.pk,
+        "user": user.pk,
+        "code": code,
+        "first_login": first_login,
+        "back_to_codes": back_to_codes,
+    }
+
+
+@login_required
+def event_code_created(request, pk):
+    """Zeigt einen gerade erzeugten Zugangscode einmal an (POST-Redirect-GET)."""
+    event = get_object_or_404(Event, pk=pk)
+    payload = request.session.get(CODE_SHOWN_KEY)
+    if not payload or payload.get("event") != event.pk:
+        return redirect("events:event_detail", pk=event.pk)
+    person = get_user_model().objects.filter(pk=payload["user"]).first()
+    if person is None or not (person.pk == request.user.pk or event.can_manage(request.user)):
+        request.session.pop(CODE_SHOWN_KEY, None)
+        return redirect("events:event_detail", pk=event.pk)
+    request.session.pop(CODE_SHOWN_KEY, None)
+    return render(
+        request,
+        "events/event_code_created.html",
+        {
+            "event": event,
+            "code": payload["code"],
+            "person": person,
+            "first_login": bool(payload.get("first_login")),
+            "back_to_codes": bool(payload.get("back_to_codes")),
+        },
+    )
+
+
+def _code_login_people(event):
+    """Personen der Veranstaltung, die einen persönlichen Code haben können:
+    Teilnehmende, Orga und Ersteller - mit ihrem vorhandenen Code, falls es
+    einen gibt.
+
+    Wer einen Code hat, bleibt in der Liste, auch wenn die Anmeldung später
+    zurückgezogen wird: Sonst wäre der Code nicht mehr zu sehen und damit
+    auch nicht zu widerrufen."""
+    entries = {entry.user_id: entry for entry in event.login_codes.select_related("user__profile")}
+    people = {}
+    members = set()
+    for attendance in event.attendances.select_related("user__profile"):
+        people[attendance.user_id] = attendance.user
+        members.add(attendance.user_id)
+    for editor in event.editors.select_related("profile"):
+        people[editor.pk] = editor
+        members.add(editor.pk)
+    if event.created_by_id:
+        people[event.created_by_id] = event.created_by
+        members.add(event.created_by_id)
+    for user_id, entry in entries.items():
+        people.setdefault(user_id, entry.user)
+    rows = [
+        {
+            "user": user,
+            "name": get_display_name(user),
+            "entry": entries.get(user.pk),
+            # Konten ohne Adresse kommen nur über einen Code wieder herein -
+            # ohne Code hilft hier auch die Orga nicht weiter.
+            "no_email": not user.email,
+            "in_event": user.pk in members,
+        }
+        for user in people.values()
+    ]
+    return sorted(rows, key=lambda row: row["name"].casefold())
+
+
+@login_required
+def event_login_codes(request, pk):
+    """Orga-Seite „Zugangscodes“: wer einen persönlichen Code hat und wer
+    einen bekommt."""
+    event = get_object_or_404(Event, pk=pk)
+    if not event.can_manage(request.user):
+        raise PermissionDenied
+    return render(
+        request,
+        "events/event_login_codes.html",
+        {"event": event, "people": _code_login_people(event)},
+    )
+
+
+@login_required
+@require_POST
+def event_login_code_set(request, pk, user_id):
+    """Erzeugt einen neuen persönlichen Code und zeigt ihn einmal an."""
+    event = get_object_or_404(Event, pk=pk)
+    if not event.can_manage(request.user):
+        raise PermissionDenied
+    people = {row["user"].pk: row["user"] for row in _code_login_people(event)}
+    user = people.get(user_id)
+    if user is None:
+        raise Http404
+    code = code_login.set_code(event, user, created_by=request.user)
+    _log_orga_action(request, event, f"Zugangscode für {get_display_name(user)} erzeugt")
+    _remember_shown_code(request, event=event, user=user, code=code, back_to_codes=True)
+    return redirect("events:event_code_created", pk=event.pk)
+
+
+@login_required
+@require_POST
+def event_login_code_clear(request, pk, user_id):
+    """Entfernt den persönlichen Code - der gemeinsame Veranstaltungscode
+    bleibt davon unberührt."""
+    event = get_object_or_404(Event, pk=pk)
+    if not event.can_manage(request.user):
+        raise PermissionDenied
+    user = get_object_or_404(get_user_model(), pk=user_id)
+    code_login.clear_code(event, user)
+    _log_orga_action(request, event, f"Zugangscode für {get_display_name(user)} entfernt")
+    messages.success(request, f"Code für {get_display_name(user)} entfernt.")
+    return redirect("events:event_login_codes", pk=event.pk)
 
 
 @login_required
@@ -1004,6 +1220,10 @@ def event_edit(request, pk):
     if not event.can_manage(request.user):
         raise PermissionDenied
     if request.method == "POST":
+        # Vor dem Prüfen lesen: ModelForm._post_clean() schreibt die Felder
+        # schon in die Instanz - der bisherige Wert wäre danach nicht mehr zu
+        # erkennen (siehe das Abschalten der Anmeldung mit Code unten).
+        code_login_was_allowed = event.allow_code_login
         form = EventForm(request.POST, request.FILES, instance=event)
         formset = EventDayFormSet(request.POST, instance=event)
         if request.POST.get("planning_enabled"):
@@ -1014,6 +1234,18 @@ def event_edit(request, pk):
                 form.save()
                 formset.save()
                 form.save_attachments()
+                # Abschalten verwirft die persönlichen Codes: Sonst würden sie
+                # beim nächsten Einschalten stillschweigend wieder gelten.
+                if code_login_was_allowed and not event.allow_code_login:
+                    removed = event.login_codes.count()
+                    event.login_codes.all().delete()
+                    if removed:
+                        messages.info(
+                            request,
+                            "Die Anmeldung mit Code ist abgeschaltet: "
+                            f"{removed} persönliche Zugangscode"
+                            f"{'s' if removed != 1 else ''} entfernt.",
+                        )
                 if event.planning_enabled and not had_days and event.days.count() == 1:
                     event.duties.filter(day__isnull=True).update(day=event.days.first())
             messages.success(request, "Veranstaltung aktualisiert.")
@@ -1139,6 +1371,16 @@ def _excel_safe_text(value):
 def attendance_rsvp(request, pk):
     event = get_object_or_404(Event, pk=pk)
     _require_event_access(request, event)
+    if not event.days.exists():
+        # „Anwesend an“ ist Pflichtfeld: Ohne einen eingetragenen Tag gäbe es
+        # nichts auszuwählen und die Anmeldung liefe in eine Sackgasse - etwa
+        # beim Umtrunk, dessen Termin noch nicht feststeht.
+        messages.info(
+            request,
+            "Für diese Veranstaltung steht noch kein Termin fest. Sobald ein Tag "
+            "eingetragen ist, kannst du dich anmelden.",
+        )
+        return _event_detail_anchor(event.pk, "attendance-section")
     if request.method == "POST":
         with transaction.atomic():
             Event.objects.select_for_update().get(pk=pk)

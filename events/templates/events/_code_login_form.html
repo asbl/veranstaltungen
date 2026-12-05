@@ -1,0 +1,30 @@
+<div class="card">
+    <h2>Anmeldung mit Code (ohne E-Mail)</h2>
+    <p class="muted">
+        {% if event.has_access_password %}
+            Gib deinen persönlichen Code ein – oder den Veranstaltungscode und deinen Namen,
+            wenn du zum ersten Mal dabei bist.
+        {% else %}
+            Gib deinen persönlichen Code ein. Den bekommst du von der Orga.
+        {% endif %}
+    </p>
+    <form method="post" action="{% url 'events:event_code_login' event.pk %}">
+        {% csrf_token %}
+        {% if code_login_form.non_field_errors %}{{ code_login_form.non_field_errors }}{% endif %}
+        {{ code_login_form.code.errors }}
+        <div class="form-row">
+            <label for="{{ code_login_form.code.id_for_label }}">{{ code_login_form.code.label }} {% include "events/_required_badge.html" with field=code_login_form.code %}</label>
+            {{ code_login_form.code }}
+            {% if code_login_form.code.help_text %}<span class="muted small">{{ code_login_form.code.help_text }}</span>{% endif %}
+        </div>
+        {% if code_login_form.name %}
+            {{ code_login_form.name.errors }}
+            <div class="form-row">
+                <label for="{{ code_login_form.name.id_for_label }}">{{ code_login_form.name.label }}</label>
+                {{ code_login_form.name }}
+                {% if code_login_form.name.help_text %}<span class="muted small">{{ code_login_form.name.help_text }}</span>{% endif %}
+            </div>
+        {% endif %}
+        <button type="submit" class="btn secondary"><i class="fa-solid fa-key"></i>Mit Code anmelden</button>
+    </form>
+</div>

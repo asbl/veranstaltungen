@@ -10,6 +10,10 @@
         Ohne Passwort schickt dir die Seite einen Anmeldecode per E-Mail. Beim ersten Mal
         brauchst du zusätzlich den Code der Veranstaltung, zu der du eingeladen bist.
     {% endelement %}
+    {% element p %}
+        Ohne E-Mail-Adresse geht es bei Veranstaltungen mit „Anmeldung nur mit Code“:
+        Dort meldest du dich auf der Veranstaltungsseite mit deinem Zugangscode an.
+    {% endelement %}
     {% url 'account_login' as login_url %}
     {% element form form=form method="post" action=login_url tags="entrance,login" %}
         {% slot body %}

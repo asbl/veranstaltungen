@@ -574,6 +574,31 @@ class EventCanManageTests(TestCase):
         self.assertFalse(self.event.can_manage(self.other))
 
 
+class AttendanceWithoutDaysTests(TestCase):
+    """Veranstaltung ohne Termin: Die Anmeldung erklärt das, statt in einer
+    Sackgasse zu landen („Anwesend an“ ist Pflichtfeld, es gibt aber nichts
+    auszuwählen)."""
+
+    def setUp(self):
+        self.user = User.objects.create(username="gast", email="gast@example.com")
+        self.event = Event.objects.create(title="Umtrunk ohne Termin")
+        self.client.force_login(self.user)
+
+    def test_form_explains_the_missing_day(self):
+        response = self.client.get(reverse("events:attendance_rsvp", args=[self.event.pk]), follow=True)
+        self.assertTemplateUsed(response, "events/event_detail.html")
+        self.assertContains(response, "steht noch kein Termin fest")
+
+    def test_signup_is_not_saved_and_explains_the_missing_day(self):
+        response = self.client.post(
+            reverse("events:attendance_rsvp", args=[self.event.pk]),
+            {"role": "member", "invited_by": "", "comment": ""},
+            follow=True,
+        )
+        self.assertContains(response, "steht noch kein Termin fest")
+        self.assertFalse(Attendance.objects.filter(event=self.event).exists())
+
+
 class AttendanceEditTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create(username="owner", email="owner@example.com")

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load events_extras %}
+{% block title %}Zugangscodes{% endblock %}
+{% block content %}
+    <h1>„{{ event.title }}“: Zugangscodes</h1>
+    <p>
+        <a class="btn link" href="{% url 'events:event_detail' event.pk %}"><i class="fa-solid fa-arrow-left"></i>Zurück zur Veranstaltung</a>
+    </p>
+    <div class="card prose">
+        {% if event.allow_code_login %}
+            <p>
+                Diese Veranstaltung erlaubt die <strong>Anmeldung nur mit Code</strong>. Der
+                <strong>gemeinsame Veranstaltungscode</strong> ist das Zugangspasswort der Veranstaltung
+                (änderbar unter „Veranstaltung bearbeiten“) – wer ihn zusammen mit seinem Namen eingibt,
+                ist ohne E-Mail dabei. Den <strong>persönlichen Code</strong> hier unten vergibst du an
+                einzelne Personen, damit sie auch auf einem anderen Gerät wieder in ihren Eintrag kommen.
+            </p>
+        {% else %}
+            <p>
+                Die Anmeldung mit Code ist für diese Veranstaltung <strong>aus</strong>. Schalte sie unter
+                <a href="{% url 'events:event_edit' event.pk %}">„Veranstaltung bearbeiten“ → Weitere Optionen</a>
+                ein, um persönliche Codes zu vergeben. Hier eingetragene Codes gelten erst, wenn die
+                Option eingeschaltet ist.
+            </p>
+        {% endif %}
+        <p class="muted small">
+            Ein persönlicher Code wird nur einmal angezeigt; gespeichert ist nur sein Hashwert. Geht er
+            verloren, erzeugst du hier einfach einen neuen – der alte gilt dann nicht mehr.
+        </p>
+    </div>
+
+    {% if people %}
+        <table class="game-table">
+            <thead>
+                <tr>
+                    <th>Person</th>
+                    <th>Persönlicher Code</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in people %}
+                    <tr>
+                        <td>
+                            {{ row.name }}
+                            {% if row.no_email %}<span class="pill" title="Konto ohne E-Mail-Adresse: Der persönliche Code ist der einzige Weg hinein.">ohne E-Mail</span>{% endif %}
+                            {% if not row.in_event %}<span class="pill" title="Hat einen Code, ist aber nicht (mehr) bei dieser Veranstaltung angemeldet.">nicht angemeldet</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if row.entry %}
+                                <span class="pill">vergeben</span>
+                                <span class="muted small">
+                                    seit {{ row.entry.created_at|date:"d.m.Y" }}{% if row.entry.last_used_at %},
+                                    zuletzt benutzt am {{ row.entry.last_used_at|date:"d.m.Y H:i" }}{% else %},
+                                    noch nie benutzt{% endif %}
+                                    {% if row.entry.created_by %}von {{ row.entry.created_by|display_name }}{% endif %}
+                                </span>
+                            {% else %}
+                                <span class="muted small">kein Code</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="post" action="{% url 'events:event_login_code_set' event.pk row.user.pk %}" class="inline-form">
+                                {% csrf_token %}
+                                <button type="submit" class="btn secondary">
+                                    <i class="fa-solid fa-key"></i>{% if row.entry %}Neuen Code erzeugen{% else %}Code erzeugen{% endif %}
+                                </button>
+                            </form>
+                            {% if row.entry %}
+                                <form method="post" action="{% url 'events:event_login_code_clear' event.pk row.user.pk %}" class="inline-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn link"><i class="fa-solid fa-trash"></i>Code entfernen</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="muted">Sobald sich jemand zu dieser Veranstaltung anmeldet, erscheint die Person hier.</p>
+    {% endif %}
+{% endblock %}

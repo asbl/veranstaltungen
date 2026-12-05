@@ -79,7 +79,7 @@ class EventForm(forms.ModelForm):
 
     class Meta:
         model = Event
-        fields = ["title", "description", "location", "accent_color", "planning_enabled", "allow_known_persons_signup", "auto_readonly", "allow_surprise_guests", "attendance_roles", "feedback_url"]
+        fields = ["title", "description", "location", "accent_color", "planning_enabled", "allow_known_persons_signup", "allow_code_login", "auto_readonly", "allow_surprise_guests", "attendance_roles", "feedback_url"]
         widgets = {"accent_color": OptionalAccentColorInput}
 
     def __init__(self, *args, **kwargs):
@@ -151,6 +151,88 @@ class EventForm(forms.ModelForm):
             for upload in self.cleaned_data[f"list_{key}_uploads"]:
                 ListAttachment.objects.create(event=self.instance, list_key=key, file=upload,
                     original_name=Path(upload.name).name)
+
+
+class EventCodeLoginForm(forms.Form):
+    """Anmeldung mit Code an der Zugangsseite einer Veranstaltung.
+
+    Ein Feld für beides: den persönlichen Code der Person oder den gemeinsamen
+    Veranstaltungscode (Zugangspasswort). Nur beim gemeinsamen Code wird ein
+    Name gebraucht - er benennt das Konto, das dabei ohne E-Mail-Adresse
+    entsteht. Ist kein Zugangspasswort gesetzt, hilft der gemeinsame Code
+    nicht weiter; dann bleibt es beim persönlichen Code.
+    """
+
+    code = forms.CharField(
+        label="Code",
+        help_text="Dein persönlicher Code – oder der Veranstaltungscode (Zugangspasswort).",
+        widget=forms.PasswordInput(attrs={"autocomplete": "off"}),
+    )
+    name = forms.CharField(
+        label="Dein Name",
+        max_length=200,
+        required=False,
+        help_text="Nur beim Veranstaltungscode nötig: Darunter erscheinst du in den Listen.",
+    )
+
+    def __init__(self, *args, event, **kwargs):
+        self.event = event
+        self.shared_allowed = event.has_access_password
+        self.entry = None
+        self.account_name = ""
+        super().__init__(*args, **kwargs)
+        if not self.shared_allowed:
+            del self.fields["name"]
+
+    def clean(self):
+        from .account_auth import code_login_allowed
+        from .code_login import match_code
+
+        cleaned = super().clean()
+        code = (cleaned.get("code") or "").strip()
+        if not code:
+            return cleaned
+        entry = match_code(self.event, code)
+        if entry is not None:
+            # django.contrib.auth.login() prüft is_active nicht - ohne diese
+            # Sperre käme ein gesperrtes Konto weiterhin mit seinem Code hinein.
+            if not entry.user.is_active:
+                raise ValidationError("Dieses Konto ist gesperrt.")
+            if not code_login_allowed(entry.user):
+                raise ValidationError(
+                    "Für dieses Konto ist nur die Anmeldung mit Passwort erlaubt."
+                )
+            self.entry = entry
+            return cleaned
+        if self.shared_allowed and self.event.check_access_password(code):
+            name = (cleaned.get("name") or "").strip()
+            if not name:
+                self.add_error("name", "Bitte gib deinen Namen an.")
+                return cleaned
+            if self._name_taken(name):
+                # Ohne diese Bremse entstünde bei jedem Hereinkommen mit dem
+                # gemeinsamen Code ein zweites Konto mit demselben Namen - und
+                # die Person käme nie wieder in ihren eigenen Eintrag zurück.
+                self.add_error(
+                    "name",
+                    "Diesen Namen gibt es hier schon. Wenn du das bist, melde dich mit "
+                    "deinem persönlichen Code an; wenn er weg ist, hilft die Orga. "
+                    "Sonst ergänze deinen Namen, z. B. „Ada M.“.",
+                )
+                return cleaned
+            self.account_name = name
+            return cleaned
+        raise ValidationError("Dieser Code passt nicht zu dieser Veranstaltung.")
+
+    def _name_taken(self, name):
+        """Gibt es in dieser Veranstaltung schon ein Konto ohne E-Mail mit
+        diesem Namen? (Nur solche Konten entstehen über den gemeinsamen Code;
+        alle anderen Personen haben einen eigenen Weg herein.)"""
+        for entry in self.event.login_codes.select_related("user__profile"):
+            profile = getattr(entry.user, "profile", None)
+            if profile and profile.display_name.casefold() == name.casefold():
+                return True
+        return False
 
 
 class EventOrgaForm(forms.ModelForm):

@@ -1,16 +1,25 @@
 from datetime import time
 from decimal import Decimal
 from io import StringIO
+from unittest import skipUnless
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 
 from .forms import DutyScheduleForm
 from .models import Duty, DutySignup, Event, EventDay, PlanningItem, PotluckItem
 from .planning import create_duty_grid, create_duty_schedule
+
+# Die beiden Migrationstests brauchen einen echten Schema-Editor. SQLite
+# verweigert ihn innerhalb der Test-Transaktion ("foreign key constraint
+# checks"); der Betrieb läuft mit Postgres.
+needs_schema_editor = skipUnless(
+    connection.vendor == "postgresql", "Schema-Editor der Migrationen braucht Postgres"
+)
 
 
 class PlanningTests(TestCase):
@@ -458,10 +467,10 @@ class PlanningTests(TestCase):
         response = self.client.post(url, {**data, "todo_period": "invalid"})
         self.assertIn("todo_period", response.context["form"].errors)
 
+    @needs_schema_editor
     def test_member_request_migration_keeps_existing_work(self):
         from importlib import import_module
         from django.apps import apps
-        from django.db import connection
         item = PlanningItem.objects.create(event=self.event, title="Kuchenanfrage an die Mitglieder", people="Mila", status="done", notes="Beibehalten")
         migrate = import_module("events.migrations.0032_member_request_todos").move_requests
         with connection.schema_editor(atomic=False) as editor:
@@ -488,10 +497,10 @@ class PlanningTests(TestCase):
         response = self.client.get(url + "?category=members&period=year")
         self.assertEqual(response.context["form"]["todo_period"].value(), "year")
 
+    @needs_schema_editor
     def test_todo_group_migration_preserves_tasks_and_adds_default_tasks_once(self):
         from importlib import import_module
         from django.apps import apps
-        from django.db import connection
         self.event.title = "Taunus spielt 26"
         self.event.save()
         item = PlanningItem.objects.create(event=self.event, category="members", title="Anfrage", weeks_before=7, people="Mila", status="done")

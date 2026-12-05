@@ -104,6 +104,47 @@ zweiter Faktor gelten. Die Anmeldung mit Passwort läuft über
 abgefragt und gilt auch für den Django-Admin. Details, Grenzen und Sperren
 stehen in [docs/passwort-und-zweiter-faktor.md](docs/passwort-und-zweiter-faktor.md).
 
+## Anmeldung nur mit Code (ohne E-Mail)
+
+Pro Veranstaltung lässt sich unter „Weitere Optionen“ die **Anmeldung nur mit
+Code, ohne E-Mail** einschalten (standardmäßig aus). Auf der Zugangsseite
+erscheint dann das Feld **Code**, das zwei Wege kennt:
+
+- **Gemeinsamer Veranstaltungscode:** das Zugangspasswort der Veranstaltung.
+  Wer es zusammen mit seinem Namen eingibt, ist ohne Konto mit E-Mail und ohne
+  Anmeldecode drin. Dabei entsteht ein Konto ohne Adresse; der persönliche Code
+  dafür wird einmalig angezeigt. Denselben Namen nimmt die Veranstaltung kein
+  zweites Mal an: Wer schon ein Konto hat, meldet sich mit seinem persönlichen
+  Code an (oder lässt sich von der Orga einen neuen geben), Namensvetter
+  ergänzen ihren Namen, etwa „Ada M.“.
+- **Persönliche Codes:** Die Orga vergibt sie unter „(Orga:) Zugangscodes“ an
+  einzelne Personen der Veranstaltung. Ein persönlicher Code meldet dieselbe
+  Person auch auf einem anderen Gerät an – ohne E-Mail und ohne das
+  Zugangspasswort der Veranstaltung.
+
+Gespeichert wird nur der SHA-256-Hashwert des Codes (`EventLoginCode`); der
+Klartext erscheint genau einmal. Geht ein Code verloren, erzeugt die Orga
+einen neuen – der alte gilt dann nicht mehr. Die Übersicht zeigt deshalb nie
+Codes, sondern nur, wer einen hat und wann er zuletzt benutzt wurde. Falsche
+Codes und falsche Zugangspasswörter zählen getrennt (je 5 Fehlversuche in
+15 Minuten) - ein vertippter Code sperrt also nicht den Passwort-Weg derselben
+Adresse. Neue Konten über den gemeinsamen Code sind wie Anmeldungen über die
+Anmeldeseite begrenzt (`ACCOUNT_RATE_LIMITS["auto_signup"]`, 20 je Stunde und
+IP).
+
+Für die Praxis: Die Zusage braucht einen eingetragenen Tag. Steht der Termin
+noch nicht fest, sagt die Seite das - statt eine Anmeldung stillschweigend zu
+verwerfen.
+
+Konten ohne E-Mail-Adresse haben keinen Anmeldecode und kein „Passwort
+vergessen“: Der persönliche Code ist ihr einziger Weg zurück, in der Übersicht
+sind sie mit „ohne E-Mail“ markiert. Wird die Option abgeschaltet, entfernt die
+Veranstaltung die persönlichen Codes - sonst würden sie beim nächsten
+Einschalten stillschweigend wieder gelten. Ein Code meldet sofort an und gilt – wie
+ein Anmeldecode per Mail – als vollständige Anmeldung, auch bei aktivem
+zweitem Faktor (siehe
+[docs/passwort-und-zweiter-faktor.md](docs/passwort-und-zweiter-faktor.md)).
+
 ## Veranstaltung klonen
 
 Über „(Orga:) Veranstaltung klonen“ auf der Veranstaltungsseite entsteht aus einer
@@ -115,7 +156,9 @@ Spieleliste, Mitbringliste, Planungsaufgaben und Orga-Team.
 
 Nicht übernommen werden die Beiträge von Personen: Anmeldungen, Absagen, Zusagen
 (Spiele, Mitbringliste, Dienste, Angebote), Kommentare, Ideen, Fragen, Reaktionen,
-Interesse und Besuche. Die Kopie beginnt also mit dem gewohnten Aufbau; den Inhalt
+Interesse und Besuche. Persönliche Zugangscodes gehören ebenfalls zur Person -
+die Option „Anmeldung nur mit Code“ gilt in der Kopie, die Codes werden dort neu
+vergeben. Die Kopie beginnt also mit dem gewohnten Aufbau; den Inhalt
 bringen die neuen Leute mit.
 
 - Die Tage werden so verschoben, dass der erste Tag auf das eingegebene Datum fällt;

@@ -39,6 +39,12 @@
                 <label for="{{ form.allow_known_persons_signup.id_for_label }}">{{ form.allow_known_persons_signup.label }} {% include "events/_required_badge.html" with field=form.allow_known_persons_signup %}</label>
                 <span class="muted small">{{ form.allow_known_persons_signup.help_text }}</span>
             </p>
+            {{ form.allow_code_login.errors }}
+            <p class="form-row" id="allow-code-login-row">
+                {{ form.allow_code_login }}
+                <label for="{{ form.allow_code_login.id_for_label }}">{{ form.allow_code_login.label }} {% include "events/_required_badge.html" with field=form.allow_code_login %}</label>
+                <span class="muted small">{{ form.allow_code_login.help_text }}</span>
+            </p>
             {{ form.auto_readonly.errors }}
             <p class="form-row">
                 {{ form.auto_readonly }}

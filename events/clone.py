@@ -51,6 +51,7 @@ def clone_event(source, *, title, parts=DEFAULT_PARTS, first_day=None, created_b
         location=source.location,
         planning_enabled=source.planning_enabled,
         allow_known_persons_signup=source.allow_known_persons_signup,
+        allow_code_login=source.allow_code_login,
         auto_readonly=source.auto_readonly,
         allow_surprise_guests=source.allow_surprise_guests,
         attendance_roles=source.attendance_roles,

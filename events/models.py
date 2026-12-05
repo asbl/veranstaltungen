@@ -98,6 +98,18 @@ class Event(models.Model):
             "ist kein Zugangspasswort mehr nötig."
         ),
     )
+    allow_code_login = models.BooleanField(
+        "Anmeldung nur mit Code, ohne E-Mail",
+        default=False,
+        db_default=False,
+        help_text=(
+            "Wer den Veranstaltungscode (Zugangspasswort) kennt, meldet sich auf der "
+            "Zugangsseite mit Code und Namen an - ohne Konto mit E-Mail und ohne "
+            "Anmeldecode per Mail. Persönliche Codes für einzelne Personen vergibt die "
+            "Orga unter „Zugangscodes“; damit ist man auch auf einem anderen Gerät "
+            "wiedererkannt."
+        ),
+    )
     auto_readonly = models.BooleanField(
         "Nach Veranstaltungsende automatisch schreibschützen",
         default=False,
@@ -290,6 +302,36 @@ class UserProfile(models.Model):
     @property
     def password_login_only(self):
         return self.login_mode == LOGIN_MODE_PASSWORD
+
+
+class EventLoginCode(models.Model):
+    """Persönlicher Zugangscode einer Person für eine Veranstaltung.
+
+    Gilt nur für diese Veranstaltung und meldet ohne E-Mail an (siehe
+    Event.allow_code_login und events/code_login.py). Gespeichert wird nur der
+    Hashwert: Der Klartext wird einmal angezeigt und danach nie wieder.
+    """
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="login_codes")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="event_login_codes")
+    code_hash = models.CharField("Code (Hashwert)", max_length=64)
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_event_login_codes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField("Zuletzt benutzt", null=True, blank=True)
+
+    class Meta:
+        unique_together = ("event", "user")
+        verbose_name = "Zugangscode"
+        verbose_name_plural = "Zugangscodes"
+
+    def __str__(self):
+        return f"{get_display_name(self.user)} @ {self.event}"
 
 
 def safe_get_or_create(model, defaults=None, **kwargs):

@@ -55,11 +55,16 @@
         <a class="btn link" href="{% url 'events:event_edit' event.pk %}"><i class="fa-solid fa-pen"></i>(Orga:) Veranstaltung bearbeiten</a>
         <a class="btn link" href="{% url 'events:event_orga_edit' event.pk %}"><i class="fa-solid fa-users-gear"></i>(Orga:) Orga bearbeiten</a>
         <a class="btn link" href="{% url 'events:event_clone' event.pk %}"><i class="fa-solid fa-clone"></i>(Orga:) Veranstaltung klonen</a>
+        {% if event.allow_code_login %}
+            <a class="btn link" href="{% url 'events:event_login_codes' event.pk %}"><i class="fa-solid fa-key"></i>(Orga:) Zugangscodes</a>
+        {% endif %}
         <form method="post" action="{% url 'events:event_delete' event.pk %}" class="inline event-delete-form">
             {% csrf_token %}
             <button type="submit" class="btn link"><i class="fa-solid fa-trash"></i>(Orga:) Veranstaltung löschen</button>
         </form>
     {% endif %}
+
+    {% if code_login_form %}{% include "events/_code_login_form.html" %}{% endif %}
 
     {% if user.is_authenticated %}
         <form method="post" action="{% url 'events:set_display_name' event.pk %}" class="display-name-form">

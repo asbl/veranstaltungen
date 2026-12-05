@@ -14,6 +14,7 @@ from .models import (
     DutySignup,
     Event,
     EventDay,
+    EventLoginCode,
     GameBringClaim,
     GameComment,
     GameEntry,
@@ -173,6 +174,28 @@ class UserProfileAdmin(admin.ModelAdmin):
             profile.login_mode = LOGIN_MODE_BOTH
             profile.save(update_fields=["totp_secret", "totp_confirmed_at", "recovery_codes", "login_mode"])
         self.message_user(request, f"Zweiter Faktor für {queryset.count()} Konto/Konten zurückgesetzt.")
+
+
+@admin.register(EventLoginCode)
+class EventLoginCodeAdmin(admin.ModelAdmin):
+    """Persönliche Zugangscodes (ohne E-Mail).
+
+    Der Code selbst ist nur als Hashwert gespeichert und wird hier nicht
+    angezeigt - er lässt sich nicht zurückrechnen. Neue Codes vergibt die Orga
+    unter „Zugangscodes“ in der Veranstaltung, wo der Klartext einmal
+    erscheint; hier ist nur zu sehen, wer einen Code hat.
+    """
+
+    list_display = ("event", "user", "created_at", "created_by", "last_used_at")
+    list_filter = ("event",)
+    search_fields = ("user__username", "user__email")
+    exclude = ("code_hash",)
+    readonly_fields = ("created_at", "last_used_at")
+
+    def has_add_permission(self, request):
+        """Codes entstehen in der Veranstaltung, wo der Klartext einmal
+        erscheint - hier ließe sich nur ein Hashwert eintippen."""
+        return False
 
 
 @admin.register(Duty)
