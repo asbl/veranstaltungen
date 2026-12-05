@@ -30,6 +30,10 @@ set -euo pipefail
 SSH_HOST="${DEPLOY_SSH_HOST:-migration-new}"
 RUN_USER="${DEPLOY_RUN_USER:-containers}"
 REMOTE_BASE="${DEPLOY_REMOTE_BASE:-/home/containers/projects}"
+# Wartezeit nach dem Neustart: frisch gestartete Container brauchen Migration
+# und Gunicorn-Start, bevor sie 200 liefern.
+VERIFY_TRIES="${DEPLOY_VERIFY_TRIES:-20}"
+VERIFY_DELAY="${DEPLOY_VERIFY_DELAY:-3}"
 
 # Name | Wurzelverzeichnis | Compose-Datei | Art | Image-Tag-Präfix (nur build)
 #   bind  = Code wird in den Container eingehängt, Neustart genügt
@@ -38,10 +42,6 @@ INSTANCES=(
   "veranstaltungen|$REMOTE_BASE/veranstaltungen|docker-compose.yml|bind|"
   "veranstaltungen-teamsiebel|$REMOTE_BASE/veranstaltungen-teamsiebel|compose.yml|build|local/veranstaltungen-teamsiebel"
 )
-
-# Laufzeitdaten, lokale Konfiguration und Marker: weder überschreiben noch
-# löschen. Sie liegen in eingehängten Verzeichnissen der Container.
-PROTECTED_TOP="media logs staticfiles cache .git"
 
 REF=""
 DRY_RUN=0
@@ -215,12 +215,25 @@ EOS
     if [ -z "$domain" ]; then
       step "keine SITE_DOMAIN in $root/.env - Prüfung übersprungen"
     else
+      # Frisch erstellte Container antworten erst nach Migration und
+      # Gunicorn-Start - deshalb warten statt sofort zu scheitern.
       status="$(remote <<EOS | tr -d '\r\n'
-curl -sS -o /dev/null -w '%{http_code}' --max-time 25 "https://$domain/" || echo "000"
+tries=0
+code=000
+while [ "\$tries" -lt "$VERIFY_TRIES" ]; do
+  tries=\$((tries + 1))
+  code=\$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://$domain/" || echo 000)
+  if [ "\$code" = "200" ]; then break; fi
+  sleep "$VERIFY_DELAY"
+done
+printf '%s nach %s Versuch(en)' "\$code" "\$tries"
 EOS
 )"
       step "https://$domain -> $status"
-      if [ "$status" != "200" ]; then die "$name antwortet mit $status"; fi
+      case "$status" in
+        200*) ;;
+        *) die "$name antwortet mit $status" ;;
+      esac
     fi
   fi
 }
