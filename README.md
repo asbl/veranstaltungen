@@ -178,6 +178,39 @@ docker compose exec web python manage.py clone_event "Sommerspielerei" \
   `--without` nimmt `days`, `lists`, `duties`, `slots`, `games`, `potluck`, `planning`
   oder `orga` und ist mehrfach erlaubt; ohne `--first-day` werden keine Tage übernommen.
 
+## Deployment
+
+Ausgerollt wird **aus diesem lokalen Repository** - nicht per `git pull` auf dem
+Server und nicht über GitHub. `scripts/deploy.sh` überträgt den Baum eines
+Commits per SSH und erstellt die Container neu:
+
+```bash
+scripts/deploy.sh                      # alle Instanzen, HEAD
+scripts/deploy.sh veranstaltungen      # nur eine Instanz
+scripts/deploy.sh --ref e35a4cf        # Rollback auf einen älteren Stand
+scripts/deploy.sh --dry-run            # nur anzeigen, was passieren würde
+```
+
+Je Instanz liest das Skript den zuletzt ausgelieferten Commit auf dem Server
+(`app/.deployed-commit`), entfernt nur Dateien, die seither gelöscht wurden,
+spielt `git archive` ein und erstellt die Container neu. Laufzeitdaten
+(`media`, `logs`, `staticfiles`, `cache`) und die `.env` bleiben unberührt -
+überschrieben statt gespiegelt, damit nichts Race-artiges verschwindet.
+Instanzen, die ihr Image aus `app/` bauen, bekommen einen neuen Image-Tag
+(`<commit>-<zeit>`), damit der Neubau erzwungen wird; die vorherige
+`compose.yml` bleibt als `compose.yml.before-<commit>` liegen.
+
+Die Instanzen und ihre Pfade stehen oben im Skript (`INSTANCES`). Überschreiben
+lassen sie sich per Umgebung: `DEPLOY_SSH_HOST`, `DEPLOY_RUN_USER`,
+`DEPLOY_REMOTE_BASE`. Voraussetzungen: SSH-Zugang zum Server, dort
+passwortloses sudo und rootless Docker unter dem Container-Benutzer. Ein
+sauberes Arbeitsverzeichnis ist Pflicht (`--allow-dirty` rollt trotzdem nur den
+Commit aus).
+
+Nach dem ersten Deploy aus dem lokalen Repo ist der Server-Checkout in
+`/home/containers/projects/veranstaltungen/app` nur noch Ziel und nicht mehr
+Quelle; sein `.git` bleibt als Notnagel liegen.
+
 ## Entwicklung
 
 ```bash
