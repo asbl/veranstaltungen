@@ -102,12 +102,6 @@ if [ "$DRY_RUN" = 1 ]; then say "Probelauf - es wird nichts verändert"; fi
 # Führt ein Skript (stdin) als RUN_USER auf dem Server aus.
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" "sudo -n -u $RUN_USER bash -s"; }
 
-# Führt einen Befehl als RUN_USER aus, ohne stdin zu belegen.
-remote_cmd() {
-  ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" \
-    "sudo -n -u $RUN_USER bash -c $(printf '%q' "$1")"
-}
-
 wanted() {
   if [ ${#REQUESTED[@]} -eq 0 ]; then return 0; fi
   local name
@@ -132,6 +126,7 @@ remove_deleted() {
     step "keine gelöschten Dateien"
     return 0
   fi
+  : > /tmp/.deploy-deleted.$$
   while IFS= read -r path; do
     case "${path%%/*}" in
       media|logs|staticfiles|cache|.git)
@@ -139,11 +134,22 @@ remove_deleted() {
         continue
         ;;
     esac
-    printf '%s\n' "$path"
-  done <<< "$list" > /tmp/.deploy-deleted.$$
+    printf '%s\n' "$path" >> /tmp/.deploy-deleted.$$
+  done <<< "$list"
+
   if [ -s /tmp/.deploy-deleted.$$ ]; then
-    remote_cmd "cd $app && while IFS= read -r f; do [ -n \"\$f\" ] && rm -f -- \"\$f\"; done" \
-      < /tmp/.deploy-deleted.$$
+    # Liste hochladen, dann auf dem Server zeilenweise löschen. Kein
+    # Quoting-Trick: der Ablauf steht als Skript da, wo er läuft.
+    ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" \
+      "sudo -n -u $RUN_USER tee $app/.deploy-deleted >/dev/null" < /tmp/.deploy-deleted.$$
+    remote <<EOS
+set -e
+cd "$app"
+while IFS= read -r f; do
+  if [ -n "\$f" ]; then rm -f -- "\$f"; fi
+done < .deploy-deleted
+rm -f .deploy-deleted
+EOS
   fi
   rm -f /tmp/.deploy-deleted.$$
   step "$(grep -c . <<< "$list") gelöschte Datei(en) abgeglichen, $skipped geschützte übersprungen"
