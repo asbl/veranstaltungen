@@ -157,6 +157,15 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 
+if RUNNING_TESTS:
+    # Die Testsuite rendert Templates, ohne vorher `collectstatic` zu laufen -
+    # das Manifest der gehashten Dateinamen gibt es dort nicht. Mit der
+    # einfachen Storage bleiben die Tests unabhängig vom Static-Build (so
+    # laufen sie auch in der CI und im frischen Checkout).
+    STORAGES["staticfiles"] = {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+    }
+
 # Dateibasiert statt LocMemCache, damit der Freischalt-Status einer
 # Veranstaltung (siehe events.views.event_detail) über alle Gunicorn-Worker
 # hinweg geteilt wird und Neustarts übersteht.
