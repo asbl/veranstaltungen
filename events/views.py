@@ -11,7 +11,7 @@ from allauth.core import ratelimit
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -24,6 +24,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .login_redirects import EventAccessRequired, take_target
 from .advert_score import highscore, split_names
 from . import bgg
 from . import translations
@@ -475,7 +476,7 @@ def _require_event_access(request, event):
     selbst wieder aufheben kann. Einzige Ausnahme ist der Anzeigename
     (Kontodaten, siehe set_display_name)."""
     if not has_event_access(request, event):
-        raise PermissionDenied
+        raise EventAccessRequired(event)
     if event.is_readonly and not event.can_manage(request.user):
         raise PermissionDenied
 
@@ -716,6 +717,9 @@ def event_detail(request, pk=None, slug=None):
             entered = request.POST.get("access_password", "")
             if entered and gate_event.check_access_password(entered):
                 grant_event_access(request, gate_event)
+                target = take_target(request, gate_event)
+                if target != gate_event.get_absolute_url():
+                    return redirect(target)
                 if slug is not None or request.resolver_match.url_name == "idea_permalink":
                     return redirect(request.path)
                 return redirect("events:event_detail", pk=gate_event.pk)
@@ -1023,7 +1027,7 @@ def event_code_login(request, pk):
         grant_event_access(request, event)
         _clear_event_access_attempts(request, event, "code")
         messages.success(request, f"Du bist als {get_display_name(user)} angemeldet.")
-        return redirect("events:event_detail", pk=event.pk)
+        return redirect(take_target(request, event))
     # Jedes Hereinkommen mit dem gemeinsamen Code legt ein Konto an - dieselbe
     # Bremse wie beim Anlegen über die Anmeldeseite (ACCOUNT_RATE_LIMITS).
     if not ratelimit.consume(request, action="auto_signup"):
@@ -1209,6 +1213,7 @@ def _event_detail_anchor(event_id, anchor):
 
 
 @login_required
+@permission_required("events.add_event", raise_exception=True)
 def event_create(request):
     if request.method == "POST":
         form = EventForm(request.POST, request.FILES)
@@ -1305,6 +1310,7 @@ def event_delete(request, pk):
 
 
 @login_required
+@permission_required("events.add_event", raise_exception=True)
 def event_clone(request, pk):
     """Kopie einer Veranstaltung anlegen (Aufbau übernehmen, Personen nicht)."""
     source = get_object_or_404(Event, pk=pk)

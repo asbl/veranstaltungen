@@ -1,4 +1,7 @@
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.models import Permission
 from django import forms
 
 from .forms import OptionalAccentColorInput
@@ -319,3 +322,35 @@ class SiteSettingsAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+def _add_event_permission():
+    return Permission.objects.get(content_type__app_label="events", codename="add_event")
+
+
+class EventCreatorUserAdmin(UserAdmin):
+    """Kontenliste mit dem Recht, Veranstaltungen anzulegen und zu klonen.
+
+    Das Recht ist Djangos „events.add_event“; Admins (Superuser) haben es immer.
+    """
+
+    list_display = UserAdmin.list_display + ("may_create_events",)
+    actions = ("allow_event_creation", "revoke_event_creation")
+
+    @admin.display(boolean=True, description="Darf Veranstaltungen anlegen")
+    def may_create_events(self, user):
+        return user.has_perm("events.add_event")
+
+    @admin.action(description="Anlegen von Veranstaltungen erlauben", permissions=["change"])
+    def allow_event_creation(self, request, queryset):
+        _add_event_permission().user_set.add(*queryset)
+        self.message_user(request, f"{queryset.count()} Konto/Konten dürfen jetzt Veranstaltungen anlegen.")
+
+    @admin.action(description="Anlegen von Veranstaltungen entziehen", permissions=["change"])
+    def revoke_event_creation(self, request, queryset):
+        _add_event_permission().user_set.remove(*queryset)
+        self.message_user(request, f"Recht bei {queryset.count()} Konto/Konten entzogen (Admins behalten es).")
+
+
+admin.site.unregister(get_user_model())
+admin.site.register(get_user_model(), EventCreatorUserAdmin)

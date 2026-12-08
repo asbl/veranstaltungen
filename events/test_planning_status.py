@@ -54,7 +54,7 @@ class PlanningStatusTests(TestCase):
         from .models import EventDay
         self.event.set_access_password('secret')
         self.event.save()
-        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertRedirects(self.client.get(self.url), self.event.get_absolute_url(), fetch_redirect_response=False)
         self.event.set_access_password('')
         self.event.auto_readonly = True
         self.event.save()

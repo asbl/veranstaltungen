@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Nicht möglich{% endblock %}
+{% block content %}
+    <h1>Das geht hier gerade nicht</h1>
+    <div class="card">
+        <p>
+            Für diese Seite oder Aktion fehlt dir die Berechtigung. Bei einer Veranstaltung kann auch
+            die Freischaltung abgelaufen sein: Öffne sie erneut und gib das Zugangspasswort ein.
+        </p>
+        <a class="btn" href="{% url 'events:event_list' %}">Zu den Veranstaltungen</a>
+    </div>
+{% endblock %}

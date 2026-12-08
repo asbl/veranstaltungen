@@ -345,6 +345,7 @@ class EventAccentColorTests(TestCase):
         self.client.force_login(self.organizer)
 
     def test_organizer_can_set_and_clear_the_accent_color(self):
+        self.organizer.user_permissions.add(Permission.objects.get(content_type__app_label='events', codename='add_event'))
         create = reverse("events:event_create")
         self.assertContains(self.client.get(create), "optional-accent-color")
         data = {
@@ -556,7 +557,7 @@ class LoginHintTests(TestCase):
 
         response = client.get(f"/{self.event.pk}/")
 
-        self.assertContains(response, "Bitte gib das Zugangspasswort ein")
+        self.assertContains(response, "Bitte gib das Zugangspasswort (den Veranstaltungscode) ein")
         self.assertNotContains(response, "login-hint")
 
     def test_login_button_escapes_the_return_path(self):
@@ -566,7 +567,7 @@ class LoginHintTests(TestCase):
         response = client.get(f"/{self.event.pk}/?x=%22%3E%3Cscript%3E")
 
         html = response.content.decode()
-        href = re.search(r'href="(/accounts/login/\?next=[^"]*)"', html).group(1)
+        href = re.search(r'href="(/accounts/login/\?next=[^"]*)" aria-label=', html).group(1)
         next_value = href.split("next=", 1)[1]
         self.assertTrue(next_value.startswith(f"/{self.event.pk}/"))
         # Ohne Kodierung würde ein Fragezeichen das Ziel abschneiden.
@@ -1903,7 +1904,7 @@ class EventAccessPasswordTests(TestCase):
 
         response = client.get(f"/{self.event.pk}/ideen/neu/")
 
-        self.assertEqual(response.status_code, 403)
+        self.assertRedirects(response, self.event.get_absolute_url(), fetch_redirect_response=False)
 
     def test_direct_write_is_blocked_without_password(self):
         client = Client(SERVER_NAME="localhost")

@@ -7,9 +7,9 @@
         Warst du schon dort und siehst jetzt diese Seite, ist der alte Code abgelaufen:
         Fordere einen neuen an.
     </p>
-    <form method="post" class="card" action="{% url 'account_request_login_code' %}">
+    <form method="post" class="card" data-submit-once action="{% url 'account_request_login_code' %}">
         {% csrf_token %}
-        {{ form.as_p }}
+        {% include "allauth/elements/fields.html" %}
         {{ redirect_field }}
         <button type="submit" class="btn"><i class="fa-solid fa-envelope" aria-hidden="true"></i>Anmeldecode senden</button>
     </form>

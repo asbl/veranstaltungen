@@ -18,7 +18,7 @@
     {% else %}
         <p class="muted">Noch keine Veranstaltungen angelegt.</p>
     {% endif %}
-    {% if user.is_authenticated %}
+    {% if perms.events.add_event %}
         <a class="btn" href="{% url 'events:event_create' %}"><i class="fa-solid fa-plus"></i>Neue Veranstaltung</a>
     {% endif %}
 {% endblock %}

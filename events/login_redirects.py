@@ -9,6 +9,7 @@ Redirect).
 """
 from urllib.parse import urlsplit
 
+from django.core.exceptions import PermissionDenied
 from django.urls import Resolver404, resolve
 from django.utils.http import url_has_allowed_host_and_scheme
 
@@ -38,3 +39,28 @@ def event_from_next(request, next_url):
     if event is None or not event.allow_code_login:
         return None
     return event
+
+
+# Wohin jemand wollte, bevor Zugangspasswort oder Code dazwischenkamen.
+TARGET_SESSION_KEY = "event_access_target"
+
+
+class EventAccessRequired(PermissionDenied):
+    """Die Veranstaltung ist in dieser Sitzung noch nicht freigeschaltet."""
+
+    def __init__(self, event):
+        super().__init__("Zugang zur Veranstaltung fehlt")
+        self.event = event
+
+
+def remember_target(request, event, path):
+    request.session[TARGET_SESSION_KEY] = [event.pk, path]
+
+
+def take_target(request, event):
+    """Gemerktes Ziel dieser Veranstaltung (einmalig) oder deren Seite."""
+    stored = request.session.get(TARGET_SESSION_KEY)
+    if stored and stored[0] == event.pk:
+        del request.session[TARGET_SESSION_KEY]
+        return stored[1]
+    return event.get_absolute_url()

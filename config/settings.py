@@ -102,6 +102,8 @@ MIDDLEWARE = [
     # Code-Eingabe an keiner Seite vorbei (auch nicht am Django-Admin).
     "events.middleware.SecondFactorMiddleware",
     "events.middleware.RequestAuditMiddleware",
+    # Fehlende Freischaltung führt zur Zugangsseite statt zu „403“.
+    "events.middleware.EventAccessMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -118,6 +120,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "events.context_processors.site_settings",
+                "events.context_processors.code_login_events",
             ],
         },
     },

@@ -1,0 +1,20 @@
+{% comment %}
+  Wie form.as_p, aber ohne Doppelpunkte und mit dem Häkchen vor seiner
+  Beschriftung. Der Absatz je Feld bleibt, daran hängt das versteckte
+  Honeypot-Feld (p:has(> .hp-feld) in style.css).
+{% endcomment %}
+{% with fields_form=attrs.form|default:form %}
+    {{ fields_form.non_field_errors }}
+    {% for field in fields_form.hidden_fields %}{{ field }}{% endfor %}
+    {% for field in fields_form.visible_fields %}
+        {{ field.errors }}
+        <p class="form-row">
+            {% if field.widget_type == "checkbox" %}
+                <label>{{ field }} {{ field.label }}</label>
+            {% else %}
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+            {% endif %}
+        </p>
+    {% endfor %}
+{% endwith %}

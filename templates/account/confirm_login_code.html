@@ -3,10 +3,9 @@
 {% block content %}
     <h1>Anmeldecode eingeben</h1>
     <p>
-        Wir haben einen Code an <strong>{{ email }}</strong> geschickt. Gib ihn hier ein
-        und tippe auf „Anmelden“.
+        Gib den Code aus der Mail an <strong>{{ email }}</strong> ein und tippe auf „Anmelden“.
     </p>
-    <form method="post" class="card" action="{% url 'account_confirm_login_code' %}">
+    <form method="post" class="card" data-submit-once action="{% url 'account_confirm_login_code' %}">
         {% csrf_token %}
         {{ verify_form.as_p }}
         {{ redirect_field }}
