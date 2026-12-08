@@ -2965,3 +2965,5 @@ p:has(> .hp-feld) { position: absolute; left: -10000px; }
   display: inline-block;
   margin-right: 0.6rem;
 }
+
+form[aria-busy="true"] button[type="submit"] { opacity: 0.6; cursor: progress; }

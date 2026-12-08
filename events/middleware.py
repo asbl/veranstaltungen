@@ -121,11 +121,13 @@ class CodeLoginRedirectMiddleware:
             or request.GET.get("email") == "1"
         ):
             return None
-        from .login_redirects import event_from_next
+        from .login_redirects import event_from_next, remember_target
 
-        event = event_from_next(request, request.GET.get("next", ""))
+        next_url = request.GET.get("next", "")
+        event = event_from_next(request, next_url)
         if event is None:
             return None
+        remember_target(request, event, next_url)
         return redirect(f"{event.get_absolute_url()}#code-login")
 
 
@@ -165,3 +167,28 @@ class RestartLoginMiddleware:
         if stage is not None and stage.key == LoginByCodeStage.key:
             clear_login(request)
         return None
+
+
+class EventAccessMiddleware:
+    """Statt „403 Forbidden“ zur Zugangsseite der Veranstaltung.
+
+    Wer sich anmeldet und direkt zu einer Aktion weitergeleitet wird, hat das
+    Zugangspasswort in dieser Sitzung oft noch nicht eingegeben. Das Ziel wird
+    gemerkt und nach der Freischaltung angesteuert. Absendungen (POST) bleiben
+    abgelehnt, weil die Eingaben nicht mitgenommen werden könnten.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_exception(self, request, exception):
+        from .login_redirects import EventAccessRequired, remember_target
+
+        if not isinstance(exception, EventAccessRequired) or request.method != "GET":
+            return None
+        remember_target(request, exception.event, request.get_full_path())
+        messages.info(request, "Bitte gib zuerst das Zugangspasswort der Veranstaltung ein.")
+        return redirect(exception.event.get_absolute_url())

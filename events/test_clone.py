@@ -168,7 +168,10 @@ class CloneViewTests(TestCase):
     def test_form_page_is_only_for_the_orga(self):
         url = reverse("events:event_clone", args=[self.event.pk])
         self.client.force_login(self.stranger)
-        self.assertEqual(self.client.get(url).status_code, 403)
+        blocked = self.client.get(url)
+        # Ohne Freischaltung zur Zugangsseite, mit Freischaltung ohne Orga-Recht 403.
+        self.assertIn(blocked.status_code, (302, 403))
+        self.assertNotIn(b"Sommerspielerei (Kopie)", blocked.content)
         self.client.force_login(self.owner)
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
