@@ -2,6 +2,7 @@ import base64
 import tempfile
 from pathlib import Path
 
+from django.contrib.auth.models import Permission
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -61,6 +62,7 @@ class AttachmentTests(TestCase):
         b"".join(response.streaming_content)
 
     def test_creation_and_failed_submission(self):
+        self.user.user_permissions.add(Permission.objects.get(content_type__app_label='events', codename='add_event'))
         data = self.data()
         data['list_advert_uploads'] = upload()
         data['access_password'] = 'geheim'

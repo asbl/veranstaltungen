@@ -2,6 +2,7 @@ import datetime
 import tempfile
 from io import StringIO
 
+from django.contrib.auth.models import Permission
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.management import call_command
@@ -160,6 +161,7 @@ class CloneViewTests(TestCase):
     def setUp(self):
         self.owner = get_user_model().objects.create_user(username="orga")
         self.stranger = get_user_model().objects.create_user(username="fremd")
+        self.owner.user_permissions.add(Permission.objects.get(content_type__app_label='events', codename='add_event'))
         self.event = Event.objects.create(title="Sommerspielerei", created_by=self.owner)
         self.event.set_access_password("einladungscode")
         self.event.save()

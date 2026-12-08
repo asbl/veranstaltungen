@@ -40,7 +40,7 @@
             </a>
             <nav>
                 <a href="{% url 'events:event_list' %}">Alle Veranstaltungen</a>
-                {% if user.is_authenticated %}
+                {% if perms.events.add_event %}
                     <a href="{% url 'events:event_create' %}"><i class="fa-solid fa-plus"></i>Neue Veranstaltung</a>
                 {% endif %}
             </nav>

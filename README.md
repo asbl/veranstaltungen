@@ -157,6 +157,14 @@ aber **keinen** zweiten Faktor: Hat das Konto einen App-Code eingerichtet,
 verlangt die Seite ihn danach trotzdem (siehe
 [docs/passwort-und-zweiter-faktor.md](docs/passwort-und-zweiter-faktor.md)).
 
+## Wer darf Veranstaltungen anlegen?
+
+Nur Admins (Superuser) und Konten, die ein Admin dafür auswählt. Im Django-Admin
+unter „Benutzer“ die Konten ankreuzen und die Aktion „Anlegen von Veranstaltungen
+erlauben“ (oder „… entziehen“) ausführen; die Spalte „Darf Veranstaltungen
+anlegen“ zeigt den Stand. Technisch ist es das Recht `events.add_event`. Es gilt
+auch für das Klonen, zusätzlich zum Orga-Recht an der Vorlage.
+
 ## Veranstaltung klonen
 
 Über „(Orga:) Veranstaltung klonen“ auf der Veranstaltungsseite entsteht aus einer

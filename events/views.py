@@ -11,7 +11,7 @@ from allauth.core import ratelimit
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -1213,6 +1213,7 @@ def _event_detail_anchor(event_id, anchor):
 
 
 @login_required
+@permission_required("events.add_event", raise_exception=True)
 def event_create(request):
     if request.method == "POST":
         form = EventForm(request.POST, request.FILES)
@@ -1309,6 +1310,7 @@ def event_delete(request, pk):
 
 
 @login_required
+@permission_required("events.add_event", raise_exception=True)
 def event_clone(request, pk):
     """Kopie einer Veranstaltung anlegen (Aufbau übernehmen, Personen nicht)."""
     source = get_object_or_404(Event, pk=pk)

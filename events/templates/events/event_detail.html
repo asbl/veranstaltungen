@@ -56,7 +56,9 @@
     {% if can_manage %}
         <a class="btn link" href="{% url 'events:event_edit' event.pk %}"><i class="fa-solid fa-pen"></i>(Orga:) Veranstaltung bearbeiten</a>
         <a class="btn link" href="{% url 'events:event_orga_edit' event.pk %}"><i class="fa-solid fa-users-gear"></i>(Orga:) Orga bearbeiten</a>
-        <a class="btn link" href="{% url 'events:event_clone' event.pk %}"><i class="fa-solid fa-clone"></i>(Orga:) Veranstaltung klonen</a>
+        {% if perms.events.add_event %}
+            <a class="btn link" href="{% url 'events:event_clone' event.pk %}"><i class="fa-solid fa-clone"></i>(Orga:) Veranstaltung klonen</a>
+        {% endif %}
         {% if event.allow_code_login %}
             <a class="btn link" href="{% url 'events:event_login_codes' event.pk %}"><i class="fa-solid fa-key"></i>(Orga:) Zugangscodes</a>
         {% endif %}

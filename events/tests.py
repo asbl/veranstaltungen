@@ -345,6 +345,7 @@ class EventAccentColorTests(TestCase):
         self.client.force_login(self.organizer)
 
     def test_organizer_can_set_and_clear_the_accent_color(self):
+        self.organizer.user_permissions.add(Permission.objects.get(content_type__app_label='events', codename='add_event'))
         create = reverse("events:event_create")
         self.assertContains(self.client.get(create), "optional-accent-color")
         data = {
