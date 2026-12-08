@@ -2,7 +2,7 @@
 {% load account %}
 {% load i18n %}
 
-{% block content %}{% autoescape off %}Dein Anmeldecode steht unten. Bitte gib ihn in deinem geöffneten Browserfenster ein.{% endautoescape %}
+{% block content %}{% autoescape off %}Dein Anmeldecode steht unten. Gib ihn auf der Seite ein, auf der du ihn angefordert hast, und tippe dort auf „Anmelden“.{% endautoescape %}
 
 {{ code }}
 

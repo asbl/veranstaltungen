@@ -49,7 +49,9 @@ def _event_code_field():
     return forms.CharField(
         label="Veranstaltungscode (nur bei der ersten Anmeldung)",
         required=False,
-        widget=forms.PasswordInput(attrs={"autocomplete": "off"}),
+        # Bewusst kein Passwortfeld: Browser speichern sonst den Veranstaltungscode
+        # als Passwort des Kontos und bieten ihn bei der Passwort-Anmeldung an.
+        widget=forms.TextInput(attrs={"autocomplete": "off", "autocapitalize": "none", "spellcheck": "false"}),
     )
 
 

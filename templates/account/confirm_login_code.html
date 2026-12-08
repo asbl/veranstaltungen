@@ -1,0 +1,28 @@
+{% extends "account/base_entrance.html" %}
+{% block head_title %}Anmeldecode eingeben{% endblock head_title %}
+{% block content %}
+    <h1>Anmeldecode eingeben</h1>
+    <p>
+        Wir haben einen Code an <strong>{{ email }}</strong> geschickt. Gib ihn hier ein
+        und tippe auf „Anmelden“.
+    </p>
+    <form method="post" class="card" action="{% url 'account_confirm_login_code' %}">
+        {% csrf_token %}
+        {{ verify_form.as_p }}
+        {{ redirect_field }}
+        <button type="submit" class="btn"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Anmelden</button>
+    </form>
+    <p class="muted">
+        Keine Mail bekommen? Schau im Spam-Ordner nach. Beim ersten Mal wird nur mit dem
+        richtigen Veranstaltungscode ein Anmeldecode verschickt.
+    </p>
+    {% if cancel_url %}
+        <a class="btn secondary" href="{{ cancel_url }}">Neu anfangen</a>
+    {% else %}
+        <form method="post" action="{% url 'account_logout' %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'account_login' %}">
+            <button type="submit" class="btn secondary">Andere E-Mail-Adresse verwenden</button>
+        </form>
+    {% endif %}
+{% endblock content %}

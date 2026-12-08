@@ -1,0 +1,17 @@
+{% extends "account/base_entrance.html" %}
+{% block head_title %}Anmeldecode anfordern{% endblock head_title %}
+{% block content %}
+    <h1>Anmeldecode anfordern</h1>
+    <p>
+        Nach dem Absenden erscheint das Feld für den Code mit dem Knopf „Anmelden“.
+        Warst du schon dort und siehst jetzt diese Seite, ist der alte Code abgelaufen:
+        Fordere einen neuen an.
+    </p>
+    <form method="post" class="card" action="{% url 'account_request_login_code' %}">
+        {% csrf_token %}
+        {{ form.as_p }}
+        {{ redirect_field }}
+        <button type="submit" class="btn"><i class="fa-solid fa-envelope" aria-hidden="true"></i>Anmeldecode senden</button>
+    </form>
+    <a class="btn link" href="{% url 'account_login' %}">Zurück zur Anmeldung</a>
+{% endblock content %}

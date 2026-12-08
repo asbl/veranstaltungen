@@ -85,17 +85,33 @@ class OneCodeLoginTests(TestCase):
         for path, field in ((reverse("account_login"), "login"), (reverse("account_request_login_code"), "email")):
             mail.outbox.clear()
             self.client.post(path, {field: "tippfehler@example.org"}, secure=True)
-            self.assertEqual(self.client.get(path, secure=True).status_code, 200)
             self.client.post(path, {field: "chef@example.org"}, secure=True)
             self.assertEqual(len(mail.outbox), 1)
         response = self.client.post(reverse("account_confirm_login_code"), {"code": re.search(CODE, mail.outbox[0].body, re.M).group(1)}, secure=True)
         self.assertEqual(self.client.session.get("_auth_user_id"), str(user.pk), response)
 
+    def test_opening_the_login_page_again_keeps_the_code(self):
+        user = self._admin()
+        self.client.post(reverse("account_login"), {"login": "chef@example.org"}, secure=True)
+        code = re.search(CODE, mail.outbox[0].body, re.M).group(1)
+        for name in ("account_login", "account_request_login_code"):
+            page = self.client.get(reverse(name), secure=True, follow=True)
+            self.assertEqual(page.redirect_chain[-1][0], reverse("account_confirm_login_code"))
+            self.assertContains(page, "Anmelden</button>")
+        self.client.post(reverse("account_confirm_login_code"), {"code": code}, secure=True)
+        self.assertEqual(self.client.session.get("_auth_user_id"), str(user.pk))
+
+    def test_start_over_from_the_code_page(self):
+        self._admin()
+        self.client.post(reverse("account_login"), {"login": "tippfehler@example.org"}, secure=True)
+        self.client.post(reverse("account_logout"), {"next": reverse("account_login")}, secure=True)
+        self.assertEqual(self.client.get(reverse("account_login"), secure=True).status_code, 200)
+
     def test_new_request_invalidates_the_previous_code(self):
         self._admin()
         self.client.post(reverse("account_login"), {"login": "chef@example.org"}, secure=True)
         first = re.search(CODE, mail.outbox[0].body, re.M).group(1)
-        self.client.get(reverse("account_login"), secure=True)
+        self.client.post(reverse("account_login"), {"login": "chef@example.org"}, secure=True)
         self.client.post(reverse("account_confirm_login_code"), {"code": first}, secure=True)
         self.assertNotIn("_auth_user_id", self.client.session)
 

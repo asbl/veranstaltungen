@@ -31,14 +31,10 @@
     {% element hr %}
     {% endelement %}
     {% url 'account_password_login' as password_login_url %}
-    {% element button_group vertical=True %}
-        {% element button href=password_login_url tags="prominent,login,outline,primary" %}
-            Mit Passwort und zweitem Faktor anmelden
-        {% endelement %}
-        {% if LOGIN_BY_CODE_ENABLED %}
-            {% element button href=request_login_code_url tags="prominent,login,outline,primary" %}
-                Nur einen Anmeldecode anfordern
-            {% endelement %}
-        {% endif %}
+    {% element p %}
+        Nur wenn du in deinen Einstellungen selbst ein Passwort festgelegt hast:
+    {% endelement %}
+    {% element button href=password_login_url tags="prominent,login,outline,primary" %}
+        Mit Passwort und zweitem Faktor anmelden
     {% endelement %}
 {% endblock content %}

@@ -130,15 +130,15 @@ class CodeLoginRedirectMiddleware:
 
 
 class RestartLoginMiddleware:
-    """Wer die Anmeldeseite erneut aufruft, fängt neu an.
+    """Eine neu abgeschickte Anmeldung ersetzt die offene Code-Anfrage.
 
-    allauth leitet sonst jeden Aufruf von /accounts/login/ und
-    /accounts/login/code/ auf die Code-Eingabe um, solange eine Code-Anfrage
-    offen ist - auch nach einem Tippfehler in der Adresse oder wenn beim
-    ersten Mal der Veranstaltungscode fehlte. Bis zum Ablauf des Codes käme
-    man im selben Browser nicht mehr an das Formular, und eine zweite Anfrage
-    verschickte keinen Code. Hier wird die offene Anfrage verworfen; ein
-    schon verschickter Code gilt danach nicht mehr.
+    allauth leitet sonst auch eine neue Absendung nur auf die Code-Eingabe um,
+    ohne einen Code zu verschicken - etwa nach einem Tippfehler in der Adresse.
+
+    Der bloße Aufruf (GET) verwirft nichts: Wer nach dem Blick ins Postfach
+    erneut dem Link zur Anmeldung folgt, landet wieder bei der Code-Eingabe,
+    und der zugeschickte Code gilt noch. Neu anfangen geht dort über
+    „Andere E-Mail-Adresse verwenden“.
     """
 
     URL_NAMES = {"account_login", "account_request_login_code"}
@@ -151,7 +151,12 @@ class RestartLoginMiddleware:
 
     def process_view(self, request, view_func, view_args, view_kwargs):
         match = getattr(request, "resolver_match", None)
-        if not match or match.url_name not in self.URL_NAMES or request.user.is_authenticated:
+        if (
+            request.method != "POST"
+            or not match
+            or match.url_name not in self.URL_NAMES
+            or request.user.is_authenticated
+        ):
             return None
         from allauth.account.internal.stagekit import clear_login, get_pending_stage
         from allauth.account.stages import LoginByCodeStage
