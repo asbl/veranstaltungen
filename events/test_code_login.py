@@ -71,6 +71,125 @@ class CodeLoginGatePageTests(TestCase):
         self.assertEqual(response.status_code, 404)
 
 
+class CodeLoginLinkTests(TestCase):
+    """Der Weg zur Anmeldung führt bei „nur mit Code“ direkt zum Code-Formular.
+
+    Vorher schickte der Anmeldeknopf auf der Veranstaltungsseite zur
+    E-Mail-Anmeldung, obwohl die Veranstaltung die Anmeldung ohne Adresse
+    erlaubt - das Formular stand erst weit unten.
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.event = make_event(
+            allow_code_login=True,
+            description="Beschreibung nach dem Anmeldeformular",
+        )
+
+    def _enter(self, c):
+        return c.post(f"/{self.event.pk}/", {"access_password": PASSWORD})
+
+    def test_the_login_hint_links_to_the_code_form(self):
+        c = client()
+        self._enter(c)
+
+        response = c.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, 'class="card login-hint"')
+        self.assertContains(response, 'href="#code-login"')
+        self.assertContains(response, 'id="code-login"')
+        self.assertContains(response, "Mit Code anmelden")
+        self.assertNotContains(response, "das Formular steht weiter unten")
+
+    def test_the_code_form_comes_before_the_event_description(self):
+        c = client()
+        self._enter(c)
+
+        html = c.get(f"/{self.event.pk}/").content.decode()
+
+        self.assertLess(html.index('id="code-login"'), html.index(self.event.description))
+
+    def test_the_header_login_link_stays_on_the_page(self):
+        c = client()
+        self._enter(c)
+
+        response = c.get(f"/{self.event.pk}/")
+
+        # Kein Umweg über /accounts/login/: Kopfzeile und Hinweis führen zum
+        # Code-Formular derselben Seite.
+        self.assertNotContains(response, 'href="/accounts/login/"')
+        self.assertGreaterEqual(response.content.decode().count('href="#code-login"'), 2)
+
+    def test_events_without_code_login_still_link_to_the_email_login(self):
+        self.event.allow_code_login = False
+        self.event.save(update_fields=["allow_code_login"])
+        c = client()
+        self._enter(c)
+
+        response = c.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, 'href="/accounts/login/?next=/')
+        self.assertContains(response, ">Anmelden</a>")
+
+    def test_the_email_link_keeps_the_email_login_reachable(self):
+        """Der Hinweis auf die E-Mail-Anmeldung darf nicht wieder zum Code
+        zurückgeleitet werden (siehe CodeLoginRedirectMiddleware)."""
+        c = client()
+        self._enter(c)
+
+        response = c.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, "&amp;email=1")
+
+
+class CodeLoginRedirectTests(TestCase):
+    """``login_required`` und andere Anmeldeumleitungen einer Code-Veranstaltung
+    landen am Code-Formular, nicht auf der Adressmaske."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.event = make_event(allow_code_login=True)
+
+    def test_login_with_event_next_redirects_to_the_code_form(self):
+        response = client().get(f"/accounts/login/?next=/{self.event.pk}/anwesenheit/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], f"{self.event.get_absolute_url()}#code-login")
+
+    def test_login_with_event_page_next_redirects_to_the_code_form(self):
+        response = client().get(f"/accounts/login/?next=/{self.event.pk}/")
+
+        self.assertEqual(response["Location"], f"{self.event.get_absolute_url()}#code-login")
+
+    def test_login_without_next_stays_on_the_email_form(self):
+        response = client().get("/accounts/login/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Anmeldecode senden")
+
+    def test_the_email_switch_stays_on_the_email_form(self):
+        response = client().get(f"/accounts/login/?next=/{self.event.pk}/&email=1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Anmeldecode senden")
+
+    def test_events_without_code_login_stay_on_the_email_form(self):
+        self.event.allow_code_login = False
+        self.event.save(update_fields=["allow_code_login"])
+
+        response = client().get(f"/accounts/login/?next=/{self.event.pk}/")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_a_foreign_next_is_not_followed(self):
+        response = client().get("/accounts/login/?next=https://example.com/evil")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Anmeldecode senden")
+
+
 class SharedCodeTests(TestCase):
     """Der gemeinsame Veranstaltungscode mit Namen - ohne E-Mail."""
 

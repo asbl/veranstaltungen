@@ -589,14 +589,15 @@ class LoginHintTests(TestCase):
         self.assertNotContains(response, "login-hint")
 
     def test_hint_points_to_the_code_login_when_available(self):
-        """Wer ohne E-Mail-Adresse anmelden will, erfährt hier, wo das geht."""
+        """Wer ohne E-Mail-Adresse anmelden will, kommt hier direkt dorthin."""
         self.event.allow_code_login = True
         self.event.save(update_fields=["allow_code_login"])
         client = Client(SERVER_NAME="localhost")
 
         response = client.get(f"/{self.event.pk}/")
 
-        self.assertContains(response, "das Formular steht weiter unten")
+        self.assertContains(response, 'href="#code-login"')
+        self.assertContains(response, "Mit Code anmelden")
         self.assertContains(response, "Anmeldung mit Code (ohne E-Mail)")
 
     def test_no_code_hint_without_code_login(self):
@@ -605,7 +606,7 @@ class LoginHintTests(TestCase):
         response = client.get(f"/{self.event.pk}/")
 
         self.assertContains(response, 'class="card login-hint"')
-        self.assertNotContains(response, "das Formular steht weiter unten")
+        self.assertNotContains(response, 'href="#code-login"')
 
 
 class PotluckRemainingTests(TestCase):

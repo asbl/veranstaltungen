@@ -51,7 +51,11 @@
                     <a href="{% url 'account_settings' %}" title="Einstellungen: Passwort, zweiter Faktor, Anmeldeart"><i class="fa-solid fa-gear"></i>Einstellungen</a>
                     <a href="{% url 'account_logout' %}"><i class="fa-solid fa-right-from-bracket"></i>Logout</a>
                 {% else %}
-                    <a href="{% url 'account_login' %}"><i class="fa-solid fa-right-to-bracket"></i>Login</a>
+                    {% if code_login_form %}
+                        <a href="#code-login"><i class="fa-solid fa-right-to-bracket"></i>Login</a>
+                    {% else %}
+                        <a href="{% url 'account_login' %}"><i class="fa-solid fa-right-to-bracket"></i>Login</a>
+                    {% endif %}
                 {% endif %}
             </nav>
         </div>

@@ -96,6 +96,39 @@ class SecondFactorMiddleware:
         return request.path.startswith(self.ALLOWED_PATHS)
 
 
+class CodeLoginRedirectMiddleware:
+    """Anmeldung einer Veranstaltung mit „nur mit Code“ bleibt bei der Sache.
+
+    Ohne das landet auch der Anmeldeknopf einer Aktion (``login_required``)
+    auf der Adressmaske, obwohl die Veranstaltung die Anmeldung ohne E-Mail
+    erlaubt. Der Hinweis ``?email=1`` lässt den E-Mail-Weg bewusst offen.
+    """
+
+    URL_NAME = "account_login"
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        match = getattr(request, "resolver_match", None)
+        if (
+            not match
+            or match.url_name != self.URL_NAME
+            or request.method != "GET"
+            or request.GET.get("email") == "1"
+        ):
+            return None
+        from .login_redirects import event_from_next
+
+        event = event_from_next(request, request.GET.get("next", ""))
+        if event is None:
+            return None
+        return redirect(f"{event.get_absolute_url()}#code-login")
+
+
 class RestartLoginMiddleware:
     """Wer die Anmeldeseite erneut aufruft, fängt neu an.
 

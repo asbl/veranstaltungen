@@ -122,6 +122,10 @@ erscheint dann das Feld **Code**, das zwei Wege kennt:
   Person auch auf einem anderen Gerät an – ohne E-Mail und ohne das
   Zugangspasswort der Veranstaltung.
 
+Der Anmeldeknopf der Veranstaltungsseite führt direkt zu diesem Formular, auch
+wenn jemand über eine Aktion ohne Konto hereinkommt; wer ein Konto mit
+E-Mail-Adresse hat, kann daneben weiterhin den E-Mail-Weg wählen.
+
 Gespeichert wird nur der SHA-256-Hashwert des Codes (`EventLoginCode`); der
 Klartext erscheint genau einmal. Geht ein Code verloren, erzeugt die Orga
 einen neuen – der alte gilt dann nicht mehr. Die Übersicht zeigt deshalb nie

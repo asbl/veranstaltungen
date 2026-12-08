@@ -95,6 +95,9 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     # Neue Code-Anfrage verwirft eine offene (Tippfehler in der Adresse).
     "events.middleware.RestartLoginMiddleware",
+    # Anmeldung einer „nur mit Code“-Veranstaltung führt zum Code-Formular
+    # statt zur Adressmaske.
+    "events.middleware.CodeLoginRedirectMiddleware",
     # Nach der Authentifizierung: Konten mit zweitem Faktor kommen ohne
     # Code-Eingabe an keiner Seite vorbei (auch nicht am Django-Admin).
     "events.middleware.SecondFactorMiddleware",

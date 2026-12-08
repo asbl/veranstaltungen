@@ -364,6 +364,10 @@ main > p {
   margin-top: 0;
 }
 
+#code-login {
+  scroll-margin-top: 5rem;
+}
+
 section.feature {
   margin-top: 2rem;
   scroll-margin-top: 5rem;

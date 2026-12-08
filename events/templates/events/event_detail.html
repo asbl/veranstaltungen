@@ -24,6 +24,7 @@
         </div>
     {% endif %}
     {% include "events/_login_hint.html" %}
+    {% if code_login_form %}{% include "events/_code_login_form.html" %}{% endif %}
     {% if user.is_authenticated %}
         {% if first_tracked_visit or recent_changes %}
             <details class="recent-changes feature">
@@ -64,8 +65,6 @@
             <button type="submit" class="btn link"><i class="fa-solid fa-trash"></i>(Orga:) Veranstaltung löschen</button>
         </form>
     {% endif %}
-
-    {% if code_login_form %}{% include "events/_code_login_form.html" %}{% endif %}
 
     {% if user.is_authenticated %}
         <form method="post" action="{% url 'events:set_display_name' event.pk %}" class="display-name-form">
