@@ -7,11 +7,13 @@ legt ein Konto ohne Adresse an) und der persönliche Code aus der Orga-Seite
 from datetime import timedelta
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from . import account_auth, code_login
 from .models import (
@@ -508,16 +510,45 @@ class PersonalCodeTests(TestCase):
         self.assertContains(response, "nur die Anmeldung mit Passwort erlaubt")
         self.assertIsNone(c.session.get("_auth_user_id"))
 
-    def test_personal_code_counts_as_second_factor(self):
-        """Ohne App-Code: Der persönliche Code kommt von der Orga, nicht aus
-        dem Postfach - er gilt trotzdem als vollständige Anmeldung."""
+    def test_personal_code_does_not_replace_the_second_factor(self):
+        """Der Code der Orga ersetzt keinen eingerichteten zweiten Faktor: Die
+        Anmeldung steht, die nächste Seite verlangt aber den App-Code. Sonst
+        könnte ein Editor sich einen Code für den Ersteller ausstellen und wäre
+        ohne dessen App-Code als dieses Konto angemeldet."""
         profile = account_auth.ensure_profile(self.person)
         profile.totp_secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         profile.totp_confirmed_at = self.person.date_joined
         profile.save(update_fields=["totp_secret", "totp_confirmed_at"])
         c = client()
         self._login(c, self.code)
-        self.assertEqual(c.get(f"/{self.event.pk}/").status_code, 200)
+        self.assertEqual(c.session.get("_auth_user_id"), str(self.person.pk))
+        response = c.get(f"/{self.event.pk}/")
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].startswith(reverse("account_second_factor")))
+
+    def test_an_expired_code_stops_working(self):
+        EventLoginCode.objects.filter(event=self.event, user=self.person).update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        c = client()
+        response = self._login(c, self.code)
+        self.assertContains(response, "Dieser Code passt nicht zu dieser Veranstaltung.")
+        self.assertIsNone(c.session.get("_auth_user_id"))
+
+    def test_a_new_code_is_valid_for_the_configured_period(self):
+        entry = EventLoginCode.objects.get(event=self.event, user=self.person)
+        self.assertIsNotNone(entry.expires_at)
+        expected = timezone.now() + timedelta(days=settings.EVENT_LOGIN_CODE_TTL_DAYS)
+        self.assertLess(abs((entry.expires_at - expected).total_seconds()), 120)
+
+    def test_an_expired_code_can_be_replaced(self):
+        EventLoginCode.objects.filter(event=self.event, user=self.person).update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        new_code = code_login.set_code(self.event, self.person)
+        c = client()
+        self._login(c, new_code)
+        self.assertEqual(c.session.get("_auth_user_id"), str(self.person.pk))
 
     def test_event_access_covers_the_other_lists(self):
         EventDay.objects.create(event=self.event, date=self.event.created_at.date())
@@ -657,6 +688,53 @@ class OrgaCodePageTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
         self.assertFalse(EventLoginCode.objects.exists())
+
+    def test_clearing_the_code_of_a_person_outside_the_event_is_not_found(self):
+        """Wie beim Ausgeben: Die Route adressiert nur Personen der
+        Veranstaltung, kein Orakel über fremde Benutzer-IDs."""
+        stranger = make_user("fremd", "fremd@example.com")
+        response = self._orga_client().post(
+            reverse("events:event_login_code_clear", args=[self.event.pk, stranger.pk])
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_staff_accounts_get_no_personal_code(self):
+        """Ein Code würde Passwort und Admin-Zugang dieses Kontos umgehen."""
+        self.person.is_staff = True
+        self.person.save(update_fields=["is_staff"])
+        c = self._orga_client()
+        response = c.post(
+            reverse("events:event_login_code_set", args=[self.event.pk, self.person.pk]),
+            follow=True,
+        )
+        self.assertContains(response, "gibt es keinen persönlichen Code")
+        self.assertFalse(EventLoginCode.objects.filter(event=self.event, user=self.person).exists())
+        self.assertContains(
+            c.get(reverse("events:event_login_codes", args=[self.event.pk])),
+            "kein Code vergeben",
+        )
+
+    def test_accounts_with_second_factor_get_no_personal_code(self):
+        profile = account_auth.ensure_profile(self.person)
+        profile.totp_secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+        profile.totp_confirmed_at = self.person.date_joined
+        profile.save(update_fields=["totp_secret", "totp_confirmed_at"])
+        c = self._orga_client()
+        response = c.post(
+            reverse("events:event_login_code_set", args=[self.event.pk, self.person.pk]),
+            follow=True,
+        )
+        self.assertContains(response, "gibt es keinen persönlichen Code")
+        self.assertFalse(EventLoginCode.objects.filter(event=self.event, user=self.person).exists())
+
+    def test_the_page_marks_an_expired_code(self):
+        self._create_code(self._orga_client())
+        EventLoginCode.objects.filter(event=self.event, user=self.person).update(
+            expires_at=timezone.now() - timedelta(days=1)
+        )
+        page = self._orga_client().get(reverse("events:event_login_codes", args=[self.event.pk]))
+        self.assertContains(page, "abgelaufen")
+        self.assertContains(page, "Neuen Code erzeugen")
 
     def test_the_event_page_links_the_code_page(self):
         response = self._orga_client().get(f"/{self.event.pk}/")

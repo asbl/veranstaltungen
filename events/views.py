@@ -76,6 +76,7 @@ from .models import (
     DutySignup,
     Event,
     EventDay,
+    EventLoginCode,
     ListAttachment,
     EventVisit,
     GameBringClaim,
@@ -1071,6 +1072,7 @@ def event_code_created(request, pk):
         request.session.pop(CODE_SHOWN_KEY, None)
         return redirect("events:event_detail", pk=event.pk)
     request.session.pop(CODE_SHOWN_KEY, None)
+    entry = EventLoginCode.objects.filter(event=event, user=person).first()
     return render(
         request,
         "events/event_code_created.html",
@@ -1080,6 +1082,7 @@ def event_code_created(request, pk):
             "person": person,
             "first_login": bool(payload.get("first_login")),
             "back_to_codes": bool(payload.get("back_to_codes")),
+            "expires_at": entry.expires_at if entry else None,
         },
     )
 
@@ -1115,6 +1118,11 @@ def _code_login_people(event):
             # ohne Code hilft hier auch die Orga nicht weiter.
             "no_email": not user.email,
             "in_event": user.pk in members,
+            # Konten mit eigenem Zugangsweg (Mitarbeiter, Superuser, aktiver
+            # zweiter Faktor) bekommen keinen persönlichen Code: Er würde ihre
+            # Passwort- und App-Code-Prüfung umgehen.
+            "can_issue": code_login.can_issue_code(user),
+            "expired": bool(entries.get(user.pk) and entries[user.pk].is_expired),
         }
         for user in people.values()
     ]
@@ -1146,6 +1154,13 @@ def event_login_code_set(request, pk, user_id):
     user = people.get(user_id)
     if user is None:
         raise Http404
+    if not code_login.can_issue_code(user):
+        messages.error(
+            request,
+            f"Für {get_display_name(user)} gibt es keinen persönlichen Code: Das Konto "
+            "meldet sich mit Passwort und App-Code an, oder es gehört zur Verwaltung.",
+        )
+        return redirect("events:event_login_codes", pk=event.pk)
     code = code_login.set_code(event, user, created_by=request.user)
     _log_orga_action(request, event, f"Zugangscode für {get_display_name(user)} erzeugt")
     _remember_shown_code(request, event=event, user=user, code=code, back_to_codes=True)
@@ -1160,7 +1175,10 @@ def event_login_code_clear(request, pk, user_id):
     event = get_object_or_404(Event, pk=pk)
     if not event.can_manage(request.user):
         raise PermissionDenied
-    user = get_object_or_404(get_user_model(), pk=user_id)
+    people = {row["user"].pk: row["user"] for row in _code_login_people(event)}
+    user = people.get(user_id)
+    if user is None:
+        raise Http404
     code_login.clear_code(event, user)
     _log_orga_action(request, event, f"Zugangscode für {get_display_name(user)} entfernt")
     messages.success(request, f"Code für {get_display_name(user)} entfernt.")

@@ -17,7 +17,9 @@
         <p class="access-code">{{ code }}</p>
         <p class="muted small">
             Der Code wird nur jetzt angezeigt: gespeichert ist nur ein Hashwert, aus dem er sich nicht
-            zurückrechnen lässt. Die Orga kann jederzeit einen neuen erzeugen, wenn er verloren geht.
+            zurückrechnen lässt.
+            {% if expires_at %}Er gilt bis <strong>{{ expires_at|date:"d.m.Y" }}</strong>{% endif %};
+            danach erzeugt die Orga einen neuen. Geht er vorher verloren, gilt dasselbe.
         </p>
         <p>
             <a class="btn" href="{% url 'events:event_detail' event.pk %}"><i class="fa-solid fa-arrow-right"></i>Weiter zur Veranstaltung</a>

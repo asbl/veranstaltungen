@@ -61,12 +61,18 @@ Code auf `/accounts/2fa/` sind nur diese Seiten erreichbar:
 Damit gilt der zweite Faktor auch für den Django-Admin-Login (`/admin/`), der
 die Passwortprüfung von Django selbst nutzt. Anmeldungen per E-Mail-Code gelten
 als bestätigt: Der Code stammt bereits aus dem eigenen Postfach, also aus einem
-zweiten Kanal. Dasselbe gilt für die Anmeldung mit Code an einer Veranstaltung
-(`Event.allow_code_login`, siehe README): Der Code kommt von der Orga bzw. ist
-der Veranstaltungscode, nicht aus dem Browser.
+zweiten Kanal. Für die Anmeldung mit Code an einer Veranstaltung
+(`Event.allow_code_login`, siehe README) gilt das ausdrücklich **nicht**: Der
+Code kommt von der Orga, nicht von der Person. Ein Konto mit eingerichtetem
+App-Code muss ihn nach der Anmeldung mit Veranstaltungs- oder persönlichem Code
+trotzdem eingeben - sonst könnte eine Orga sich einen Code für den Ersteller
+ausstellen und wäre als dieses Konto angemeldet. Aus demselben Grund bekommen
+Mitarbeiter, Superuser und Konten mit aktivem zweitem Faktor keinen
+persönlichen Code (`events/code_login.py`, `can_issue_code`).
 
 Technisch merkt sich die Sitzung die Wege (allauth führt dazu
-`account_authentication_methods`): `password`, `code` und `mfa`. Die Regeln
+`account_authentication_methods`): `password`, `code` (Anmeldecode per E-Mail),
+`mfa` und `event_code` (Veranstaltungs-/persönlicher Code). Die Regeln
 stehen gebündelt in `events/account_auth.py`, damit Formulare, Views und
 Middleware dieselbe Quelle nutzen.
 
@@ -81,6 +87,13 @@ Middleware dieselbe Quelle nutzen.
 - Der zweite Faktor schützt nur die Anmeldung. Wer bereits angemeldet ist,
   bleibt es - Sitzungen enden mit dem Browser oder nach 30 Tagen, wenn
   „angemeldet bleiben“ gewählt wurde.
+- Persönliche Veranstaltungscodes sind befristet (`EVENT_LOGIN_CODE_TTL_DAYS`,
+  Standard 90 Tage) und werden an Verwaltungskonten und Konten mit aktivem
+  zweitem Faktor nicht ausgegeben. Für alle anderen Konten bleibt es eine
+  bewusste Handlung der Orga: Wer einen Code ausstellt, kann sich damit als
+  diese Person anmelden. Das steht im Orga-Protokoll der Veranstaltung. Wer das
+  ganz ausschließen will, gibt Codes nur an Konten ohne E-Mail-Adresse aus -
+  die brauchen ihn als einzigen Weg zurück.
 
 ## Tests
 

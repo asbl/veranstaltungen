@@ -219,6 +219,10 @@ ACCOUNT_RATE_LIMITS = {
 SIGNUP_MAX_UNCONFIRMED_PER_HOUR = 30
 SIGNUP_MAX_UNCONFIRMED_PER_DAY = 60
 REMEMBER_LOGIN_SECONDS = 60 * 60 * 24 * 30
+# Persönliche Zugangscodes gelten befristet (siehe events/code_login.py): Wer
+# den Code einmal gesehen hat, kommt damit nicht dauerhaft herein. Ist er
+# abgelaufen, erzeugt die Orga mit einem Klick einen neuen.
+EVENT_LOGIN_CODE_TTL_DAYS = int(os.environ.get("EVENT_LOGIN_CODE_TTL_DAYS", "90"))
 # Wird auf der Login-Seite ein Anmeldecode für eine E-Mail-Adresse ohne Konto
 # angefordert, legt dieses Formular das Konto sofort mit an, statt nur eine
 # separate Registrierungs-Mail zu verschicken. Ein einziger Code registriert,

@@ -32,6 +32,11 @@ MAX_SECOND_FACTOR_FAILURES = 8
 MAX_PASSWORD_LOGIN_FAILURES = 10
 FAILURE_WINDOW_SECONDS = 15 * 60
 
+# Sitzungsweg einer Anmeldung mit Veranstaltungs- oder persönlichem Code. Eigene
+# Kennung, weil dieser Weg keinen zweiten Faktor ersetzt (siehe
+# second_factor_satisfied).
+EVENT_CODE_METHOD = "event_code"
+
 
 def profile_for(user):
     """Profil des Kontos oder None - legt nichts an."""
@@ -70,7 +75,14 @@ def authentication_methods(request, user):
 
 
 def second_factor_satisfied(request, user):
-    """Wurde in dieser Sitzung ein Faktor erbracht, der als vollständig gilt?"""
+    """Wurde in dieser Sitzung ein Faktor erbracht, der als vollständig gilt?
+
+    Das sind der App-Code (``mfa``) und der Anmeldecode per E-Mail (``code``,
+    gesetzt von allauth): Er stammt aus dem Postfach der Person, also aus einem
+    zweiten Kanal. Der Veranstaltungscode (``event_code``) zählt bewusst nicht
+    - er kommt von der Orga, nicht von der Person, und darf einen eingerichteten
+    zweiten Faktor nicht ersetzen.
+    """
     methods = authentication_methods(request, user)
     if "mfa" in methods:
         return True
@@ -89,8 +101,14 @@ def record_password_login(request, user):
     record_authentication(request, user, method="password")
 
 
-def record_code_login(request, user, email):
-    record_authentication(request, user, method="code", email=email)
+def record_event_code_login(request, user):
+    """Merkt die Anmeldung mit einem Veranstaltungscode.
+
+    Eigene Methode statt ``code`` (siehe second_factor_satisfied): Der
+    persönliche Code und der gemeinsame Veranstaltungscode werden von der Orga
+    vergeben und ersetzen keinen zweiten Faktor.
+    """
+    record_authentication(request, user, method=EVENT_CODE_METHOD)
 
 
 def record_second_factor(request, user, kind):

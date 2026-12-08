@@ -24,8 +24,11 @@
             </p>
         {% endif %}
         <p class="muted small">
-            Ein persönlicher Code wird nur einmal angezeigt; gespeichert ist nur sein Hashwert. Geht er
-            verloren, erzeugst du hier einfach einen neuen – der alte gilt dann nicht mehr.
+            Ein persönlicher Code wird nur einmal angezeigt; gespeichert ist nur sein Hashwert. Er gilt
+            befristet (Standard 90 Tage); läuft er ab oder geht er verloren, erzeugst du hier einfach
+            einen neuen – der alte gilt dann nicht mehr. Konten mit aktivem zweitem Faktor und
+            Verwaltungskonten bekommen keinen Code: Sie melden sich mit Passwort und App-Code an,
+            damit ein Code deren Prüfung nicht umgeht.
         </p>
     </div>
 
@@ -48,9 +51,11 @@
                         </td>
                         <td>
                             {% if row.entry %}
-                                <span class="pill">vergeben</span>
+                                <span class="pill">{% if row.expired %}abgelaufen{% else %}vergeben{% endif %}</span>
                                 <span class="muted small">
-                                    seit {{ row.entry.created_at|date:"d.m.Y" }}{% if row.entry.last_used_at %},
+                                    seit {{ row.entry.created_at|date:"d.m.Y" }}{% if row.expired %},
+                                    abgelaufen am {{ row.entry.expires_at|date:"d.m.Y" }}{% elif row.entry.expires_at %},
+                                    gültig bis {{ row.entry.expires_at|date:"d.m.Y" }}{% endif %}{% if row.entry.last_used_at %},
                                     zuletzt benutzt am {{ row.entry.last_used_at|date:"d.m.Y H:i" }}{% else %},
                                     noch nie benutzt{% endif %}
                                     {% if row.entry.created_by %}von {{ row.entry.created_by|display_name }}{% endif %}
@@ -60,12 +65,19 @@
                             {% endif %}
                         </td>
                         <td>
-                            <form method="post" action="{% url 'events:event_login_code_set' event.pk row.user.pk %}" class="inline-form">
-                                {% csrf_token %}
-                                <button type="submit" class="btn secondary">
-                                    <i class="fa-solid fa-key"></i>{% if row.entry %}Neuen Code erzeugen{% else %}Code erzeugen{% endif %}
-                                </button>
-                            </form>
+                            {% if row.can_issue %}
+                                <form method="post" action="{% url 'events:event_login_code_set' event.pk row.user.pk %}" class="inline-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn secondary">
+                                        <i class="fa-solid fa-key"></i>{% if row.entry %}Neuen Code erzeugen{% else %}Code erzeugen{% endif %}
+                                    </button>
+                                </form>
+                            {% elif not row.entry %}
+                                <span class="muted small">
+                                    Konto mit aktivem zweitem Faktor oder Verwaltungskonto – hier
+                                    wird kein Code vergeben.
+                                </span>
+                            {% endif %}
                             {% if row.entry %}
                                 <form method="post" action="{% url 'events:event_login_code_clear' event.pk row.user.pk %}" class="inline-form">
                                     {% csrf_token %}

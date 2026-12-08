@@ -202,6 +202,13 @@ class EventCodeLoginForm(forms.Form):
                 raise ValidationError(
                     "Für dieses Konto ist nur die Anmeldung mit Passwort erlaubt."
                 )
+            if entry.user.is_staff or entry.user.is_superuser:
+                # Codes werden an solche Konten nicht mehr ausgegeben (siehe
+                # code_login.can_issue_code); ein alter Code darf sie nicht
+                # weiter ohne Passwort hereinkommen lassen.
+                raise ValidationError(
+                    "Für dieses Konto ist die Anmeldung mit Passwort nötig."
+                )
             self.entry = entry
             return cleaned
         if self.shared_allowed and self.event.check_access_password(code):

@@ -309,7 +309,9 @@ class EventLoginCode(models.Model):
 
     Gilt nur für diese Veranstaltung und meldet ohne E-Mail an (siehe
     Event.allow_code_login und events/code_login.py). Gespeichert wird nur der
-    Hashwert: Der Klartext wird einmal angezeigt und danach nie wieder.
+    Hashwert: Der Klartext wird einmal angezeigt und danach nie wieder. Der
+    Code gilt befristet (``expires_at``), damit ein einmal gesehener Code nicht
+    dauerhaft hineinkommt.
     """
 
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="login_codes")
@@ -323,6 +325,7 @@ class EventLoginCode(models.Model):
         related_name="created_event_login_codes",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField("Gültig bis", null=True, blank=True)
     last_used_at = models.DateTimeField("Zuletzt benutzt", null=True, blank=True)
 
     class Meta:
@@ -332,6 +335,10 @@ class EventLoginCode(models.Model):
 
     def __str__(self):
         return f"{get_display_name(self.user)} @ {self.event}"
+
+    @property
+    def is_expired(self):
+        return self.expires_at is not None and self.expires_at <= timezone.now()
 
 
 def safe_get_or_create(model, defaults=None, **kwargs):

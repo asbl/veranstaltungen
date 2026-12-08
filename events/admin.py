@@ -186,11 +186,11 @@ class EventLoginCodeAdmin(admin.ModelAdmin):
     erscheint; hier ist nur zu sehen, wer einen Code hat.
     """
 
-    list_display = ("event", "user", "created_at", "created_by", "last_used_at")
+    list_display = ("event", "user", "created_at", "expires_at", "created_by", "last_used_at")
     list_filter = ("event",)
     search_fields = ("user__username", "user__email")
     exclude = ("code_hash",)
-    readonly_fields = ("created_at", "last_used_at")
+    readonly_fields = ("created_at", "expires_at", "last_used_at")
 
     def has_add_permission(self, request):
         """Codes entstehen in der Veranstaltung, wo der Klartext einmal

@@ -127,14 +127,22 @@ wenn jemand über eine Aktion ohne Konto hereinkommt; wer ein Konto mit
 E-Mail-Adresse hat, kann daneben weiterhin den E-Mail-Weg wählen.
 
 Gespeichert wird nur der SHA-256-Hashwert des Codes (`EventLoginCode`); der
-Klartext erscheint genau einmal. Geht ein Code verloren, erzeugt die Orga
-einen neuen – der alte gilt dann nicht mehr. Die Übersicht zeigt deshalb nie
-Codes, sondern nur, wer einen hat und wann er zuletzt benutzt wurde. Falsche
+Klartext erscheint genau einmal. Ein Code gilt **befristet**
+(`EVENT_LOGIN_CODE_TTL_DAYS`, Standard 90 Tage): Danach – oder wenn er verloren
+geht – erzeugt die Orga einen neuen, der alte gilt dann nicht mehr. Die
+Übersicht zeigt deshalb nie Codes, sondern nur, wer einen hat, bis wann er gilt
+und wann er zuletzt benutzt wurde. Falsche
 Codes und falsche Zugangspasswörter zählen getrennt (je 5 Fehlversuche in
 15 Minuten) - ein vertippter Code sperrt also nicht den Passwort-Weg derselben
 Adresse. Neue Konten über den gemeinsamen Code sind wie Anmeldungen über die
 Anmeldeseite begrenzt (`ACCOUNT_RATE_LIMITS["auto_signup"]`, 20 je Stunde und
 IP).
+
+Keinen persönlichen Code gibt es für Konten mit eigenem Zugangsweg:
+Mitarbeiter, Superuser und Konten mit aktivem zweitem Faktor. Sonst könnte eine
+Orga sich einen Code für den Ersteller ausstellen und wäre als dieses Konto
+angemeldet, ohne dessen Passwort und App-Code – die Seite sagt an der Stelle,
+dass hier kein Code vergeben wird.
 
 Für die Praxis: Die Zusage braucht einen eingetragenen Tag. Steht der Termin
 noch nicht fest, sagt die Seite das - statt eine Anmeldung stillschweigend zu
@@ -144,9 +152,9 @@ Konten ohne E-Mail-Adresse haben keinen Anmeldecode und kein „Passwort
 vergessen“: Der persönliche Code ist ihr einziger Weg zurück, in der Übersicht
 sind sie mit „ohne E-Mail“ markiert. Wird die Option abgeschaltet, entfernt die
 Veranstaltung die persönlichen Codes - sonst würden sie beim nächsten
-Einschalten stillschweigend wieder gelten. Ein Code meldet sofort an und gilt – wie
-ein Anmeldecode per Mail – als vollständige Anmeldung, auch bei aktivem
-zweitem Faktor (siehe
+Einschalten stillschweigend wieder gelten. Ein Code meldet sofort an, ersetzt
+aber **keinen** zweiten Faktor: Hat das Konto einen App-Code eingerichtet,
+verlangt die Seite ihn danach trotzdem (siehe
 [docs/passwort-und-zweiter-faktor.md](docs/passwort-und-zweiter-faktor.md)).
 
 ## Veranstaltung klonen
