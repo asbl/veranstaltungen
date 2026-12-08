@@ -163,6 +163,16 @@ class CodeLoginRedirectTests(TestCase):
 
         self.assertEqual(response["Location"], f"{self.event.get_absolute_url()}#code-login")
 
+    def test_login_with_slug_next_redirects_to_the_code_form(self):
+        response = client().get(f"/accounts/login/?next={self.event.get_absolute_url()}")
+
+        self.assertEqual(response["Location"], f"{self.event.get_absolute_url()}#code-login")
+
+    def test_query_and_fragment_do_not_prevent_the_redirect(self):
+        response = client().get(f"/accounts/login/?next=/{self.event.pk}/?x=1#y")
+
+        self.assertEqual(response["Location"], f"{self.event.get_absolute_url()}#code-login")
+
     def test_login_without_next_stays_on_the_email_form(self):
         response = client().get("/accounts/login/")
 
@@ -188,6 +198,26 @@ class CodeLoginRedirectTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Anmeldecode senden")
+
+    def test_a_protocol_relative_foreign_next_is_not_followed(self):
+        response = client().get("/accounts/login/?next=//example.com/evil")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_a_missing_event_is_not_followed(self):
+        response = client().get("/accounts/login/?next=/999/")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_a_pk_of_another_view_is_not_taken_as_event(self):
+        response = client().get("/accounts/login/?next=/anwesenheit/1/bearbeiten/")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_the_email_switch_needs_exactly_one(self):
+        response = client().get(f"/accounts/login/?next=/{self.event.pk}/&email=yes")
+
+        self.assertEqual(response.status_code, 302)
 
 
 class SharedCodeTests(TestCase):
