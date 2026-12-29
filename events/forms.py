@@ -72,7 +72,7 @@ class EventForm(forms.ModelForm):
     # sofort gehasht (Event.set_access_password). Leer lassen behält beim
     # Bearbeiten das bestehende Passwort bei, statt es zu löschen.
     access_password = forms.CharField(
-        label="Zugangspasswort",
+        label="Veranstaltungscode",
         required=False,
         widget=forms.PasswordInput(render_value=False),
         help_text="Muss beim ersten Aufruf der Veranstaltung einmalig eingegeben werden und dient als Einladungscode.",
@@ -85,6 +85,15 @@ class EventForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["allow_known_persons_signup"].label = "Bekannte Personen brauchen keinen Veranstaltungscode"
+        self.fields["allow_known_persons_signup"].help_text = (
+            "Wer schon an einer beendeten Veranstaltung teilgenommen hat, kann sich am Zugang "
+            "einen Code per E-Mail schicken lassen; eingeloggt ist kein Veranstaltungscode mehr nötig."
+        )
+        self.fields["allow_code_login"].help_text = (
+            "Wer den Veranstaltungscode kennt, loggt sich mit seinem Namen ein – ohne E-Mail. "
+            "Persönliche Codes für einzelne Personen vergibt die Orga unter „Persönliche Codes“."
+        )
         # Neue Veranstaltungen starten mit der Voreinstellung der Instanz
         # (ENV ATTENDANCE_ROLES_DEFAULT), bestehende behalten ihren Wert.
         if not self.is_bound and not self.instance.pk:

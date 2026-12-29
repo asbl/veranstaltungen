@@ -4,7 +4,7 @@
         {% include "events/_list_description.html" %}
         {% if may_write %}
             <button type="button" class="btn section-add-btn comment-toggle" data-target="idea-create-form"><i class="fa-solid fa-plus"></i>Idee hinzufügen</button>
-            <form id="idea-create-form" class="inline-create-form" method="post" action="{% action_url 'events:idea_create' event.pk %}" hidden>
+            <form id="idea-create-form" data-draft="idea" class="inline-create-form" method="post" action="{% action_url 'events:idea_create' event.pk %}" hidden>
                 {% csrf_token %}
                 <div class="simple-editor">
                     <div class="simple-editor-toolbar">
@@ -50,7 +50,7 @@
                             </ul>
                         {% endif %}
                         {% if may_write %}
-                        <form id="idea-comment-form-{{ idea.pk }}" class="idea-comment-form" method="post" action="{% action_url 'events:idea_comment_create' idea.pk %}" hidden>
+                        <form id="idea-comment-form-{{ idea.pk }}" class="idea-comment-form" data-draft="idea-comment-{{ idea.pk }}" method="post" action="{% action_url 'events:idea_comment_create' idea.pk %}" hidden>
                             {% csrf_token %}
                             <div class="simple-editor">
                                 <div class="simple-editor-toolbar">

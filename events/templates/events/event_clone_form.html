@@ -3,7 +3,7 @@
 {% block content %}
 <h1>„{{ event.title }}“ klonen</h1>
 <p>Angelegt wird eine neue Veranstaltung mit dem Aufbau der Vorlage. Anmeldungen, Absagen, Zusagen, Kommentare, Ideen, Fragen, Reaktionen und Interesse von Personen werden nicht übernommen - die neue Veranstaltung beginnt mit dem Aufbau, die Inhalte bringen die neuen Leute mit.</p>
-<p class="muted small">Beschreibung, Ort, Optionen und das Zugangspasswort (gleicher Einladungscode) werden immer übernommen. Titel und Tage lassen sich unten anpassen.</p>
+<p class="muted small">Beschreibung, Ort, Optionen und der Veranstaltungscode werden immer übernommen. Titel und Tage lassen sich unten anpassen.</p>
 <form method="post" class="card">
     {% csrf_token %}
     {% include "events/_form_error_summary.html" %}

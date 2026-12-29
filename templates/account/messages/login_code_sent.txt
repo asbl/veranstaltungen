@@ -1,1 +1,1 @@
-{% load i18n %}Wenn {{ recipient }} eingeladen ist, wurde ein Anmeldecode dorthin verschickt (bitte auch den Spam-Ordner prüfen). Kommt nichts an und du bist zum ersten Mal hier? Dann öffne die Veranstaltung, zu der du eingeladen wurdest, und gib dort ihren Code ein.
+{% load i18n %}Wenn {{ recipient }} eingeladen ist, ist jetzt ein Code dorthin unterwegs. Schau auch im Spam-Ordner nach.

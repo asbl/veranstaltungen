@@ -150,7 +150,7 @@ def account_settings(request):
                 update_session_auth_hash(request, user)
                 messages.success(
                     request,
-                    "Passwort gespeichert. Du kannst dich ab jetzt mit E-Mail-Adresse und Passwort anmelden.",
+                    "Passwort gespeichert. Du kannst dich ab jetzt mit E-Mail-Adresse und Passwort einloggen.",
                 )
                 return redirect("account_settings")
         elif action == "totp_start":

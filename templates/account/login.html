@@ -1,20 +1,20 @@
 {% extends "account/base_entrance.html" %}
 {% load i18n %}
 {% load allauth account %}
-{% block head_title %}Anmelden{% endblock head_title %}
+{% block head_title %}Einloggen{% endblock head_title %}
 {% block content %}
     {% element h1 %}
-        Anmelden
+        Einloggen
     {% endelement %}
     {% element p %}
-        Ohne Passwort schickt dir die Seite einen Anmeldecode per E-Mail.
+        Ohne Passwort schickt dir die Seite einen Code per E-Mail.
         {% if form.fields.event_code %}
-            Beim ersten Mal brauchst du zusätzlich den Code der Veranstaltung, zu der du eingeladen bist.
+            Beim ersten Mal brauchst du zusätzlich den Veranstaltungscode aus deiner Einladung.
         {% endif %}
     {% endelement %}
     {% if code_login_events %}
         <p>
-            Ohne E-Mail-Adresse, mit deinem Zugangscode:
+            Ohne E-Mail-Adresse, mit deinem persönlichen Code:
             {% for code_event in code_login_events %}
                 <a href="{{ code_event.get_absolute_url }}#code-login">{{ code_event.title }}</a>{% if not forloop.last %}, {% endif %}
             {% endfor %}
@@ -30,7 +30,7 @@
         {% endslot %}
         {% slot actions %}
             {% element button type="submit" tags="prominent,login" %}
-                Anmeldecode senden
+                Code per E-Mail senden
             {% endelement %}
         {% endslot %}
     {% endelement %}
@@ -41,6 +41,6 @@
         Nur wenn du in deinen Einstellungen selbst ein Passwort festgelegt hast:
     {% endelement %}
     {% element button href=password_login_url tags="prominent,login,outline,primary" %}
-        Mit Passwort und zweitem Faktor anmelden
+        Mit Passwort und zweitem Faktor einloggen
     {% endelement %}
 {% endblock content %}

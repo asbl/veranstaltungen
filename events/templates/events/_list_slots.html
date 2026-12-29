@@ -54,7 +54,7 @@
                     <form class="inline" method="post" action="{% action_url 'events:slot_signup' slot.pk %}">
                         {% csrf_token %}
                         <button type="submit" class="btn secondary" {% if slot.is_full and not slot.allow_waitlist %}disabled{% endif %}>
-                            {% if slot.is_full and slot.allow_waitlist %}<i class="fa-solid fa-user-plus"></i>Auf Warteliste anmelden{% else %}<i class="fa-solid fa-check"></i>Anmelden{% endif %}
+                            {% if slot.is_full and slot.allow_waitlist %}<i class="fa-solid fa-user-plus"></i>Auf die Warteliste{% else %}<i class="fa-solid fa-check"></i>Teilnehmen{% endif %}
                         </button>
                     </form>
                     {% endif %}
@@ -65,7 +65,7 @@
                     </ul>
                     {% if may_write %}
                     <button type="button" class="btn link comment-toggle"><i class="fa-solid fa-comment"></i>Kommentieren</button>
-                    <form method="post" action="{% action_url 'events:slot_comment_create' slot.pk %}" hidden>
+                    <form data-draft="slot-comment-{{ slot.pk }}" method="post" action="{% action_url 'events:slot_comment_create' slot.pk %}" hidden>
                         {% csrf_token %}
                         <div class="simple-editor">
                             <div class="simple-editor-toolbar">

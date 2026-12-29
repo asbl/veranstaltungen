@@ -5,7 +5,7 @@
         {% if may_write %}
             <div class="attendance-actions">
                 <a class="btn" href="{% url 'events:attendance_rsvp' event.pk %}">
-                    {% if my_attendance %}<i class="fa-solid fa-pen"></i>Meine Anmeldung bearbeiten{% else %}<i class="fa-solid fa-check"></i>Anmelden{% endif %}
+                    {% if my_attendance %}<i class="fa-solid fa-pen"></i>Meine Zusage ändern{% else %}<i class="fa-solid fa-check"></i>Ich komme{% endif %}
                 </a>
                 <a class="btn secondary" href="{% url 'events:decline_create' event.pk %}"><i class="fa-solid fa-user-xmark"></i>Ich komme leider nicht</a>
             </div>

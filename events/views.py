@@ -1060,7 +1060,7 @@ def event_code_login(request, pk):
         code_login.login_with_code(request, user)
         grant_event_access(request, event)
         _clear_event_access_attempts(request, event, "code")
-        messages.success(request, f"Du bist als {get_display_name(user)} angemeldet.")
+        messages.success(request, f"Du bist als {get_display_name(user)} eingeloggt.")
         return redirect(take_target(request, event))
     # Jedes Hereinkommen mit dem gemeinsamen Code legt ein Konto an - dieselbe
     # Bremse wie beim Anlegen über die Anmeldeseite (ACCOUNT_RATE_LIMITS).
@@ -1077,7 +1077,7 @@ def event_code_login(request, pk):
     code_login.login_with_code(request, user)
     grant_event_access(request, event)
     _clear_event_access_attempts(request, event, "code")
-    messages.success(request, f"Du bist als {get_display_name(user)} angemeldet.")
+    messages.success(request, f"Du bist als {get_display_name(user)} eingeloggt.")
     _remember_shown_code(
         request, event=event, user=user, code=code, first_login=True, target=take_target(request, event)
     )

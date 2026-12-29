@@ -131,7 +131,7 @@
 
         <div class="form-actions attendance-actions">
             <p class="person-total" id="person-total" aria-live="polite" hidden></p>
-            <button type="submit" class="btn"><i class="fa-solid fa-floppy-disk"></i><span id="submit-label">{% if attendance.pk %}Speichern{% else %}Anmelden{% endif %}</span></button>
+            <button type="submit" class="btn"><i class="fa-solid fa-floppy-disk"></i><span id="submit-label">{% if attendance.pk %}Speichern{% else %}Ich komme{% endif %}</span></button>
         </div>
     </form>
 
@@ -224,7 +224,7 @@
                 document.getElementById("submit-label").textContent = {% if attendance.pk %}
                     persons ? `Speichern (${persons})` : "Speichern";
                 {% else %}
-                    persons ? `${persons} anmelden` : "Anmelden";
+                    persons ? `Zusagen (${persons})` : "Ich komme";
                 {% endif %}
             }
 

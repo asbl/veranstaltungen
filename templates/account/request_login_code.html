@@ -1,9 +1,9 @@
 {% extends "account/base_entrance.html" %}
-{% block head_title %}Anmeldecode anfordern{% endblock head_title %}
+{% block head_title %}Code per E-Mail anfordern{% endblock head_title %}
 {% block content %}
-    <h1>Anmeldecode anfordern</h1>
+    <h1>Code per E-Mail anfordern</h1>
     <p>
-        Nach dem Absenden erscheint das Feld für den Code mit dem Knopf „Anmelden“.
+        Nach dem Absenden erscheint das Feld für den Code mit dem Knopf „Einloggen“.
         Warst du schon dort und siehst jetzt diese Seite, ist der alte Code abgelaufen:
         Fordere einen neuen an.
     </p>
@@ -11,7 +11,7 @@
         {% csrf_token %}
         {% include "allauth/elements/fields.html" %}
         {{ redirect_field }}
-        <button type="submit" class="btn"><i class="fa-solid fa-envelope" aria-hidden="true"></i>Anmeldecode senden</button>
+        <button type="submit" class="btn"><i class="fa-solid fa-envelope" aria-hidden="true"></i>Code per E-Mail senden</button>
     </form>
     <a class="btn link" href="{% url 'account_login' %}">Zurück zur Anmeldung</a>
 {% endblock content %}

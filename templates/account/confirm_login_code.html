@@ -1,28 +1,39 @@
 {% extends "account/base_entrance.html" %}
-{% block head_title %}Anmeldecode eingeben{% endblock head_title %}
+{% block head_title %}Code aus der E-Mail eingeben{% endblock head_title %}
 {% block content %}
-    <h1>Anmeldecode eingeben</h1>
-    <p>
-        Gib den Code aus der Mail an <strong>{{ email }}</strong> ein und tippe auf „Anmelden“.
-    </p>
+    <h1>Code aus der E-Mail eingeben</h1>
+    <p>Gib den Code aus der Mail an <strong>{{ email }}</strong> ein.</p>
     <form method="post" class="card" data-submit-once action="{% url 'account_confirm_login_code' %}">
         {% csrf_token %}
-        {{ verify_form.as_p }}
+        {{ verify_form.non_field_errors }}
+        {{ verify_form.code.errors }}
+        <div class="form-row">
+            <label for="{{ verify_form.code.id_for_label }}">Code aus der E-Mail</label>
+            <input type="text" name="code" id="{{ verify_form.code.id_for_label }}" required autofocus
+                   autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
+        </div>
         {{ redirect_field }}
-        <button type="submit" class="btn"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Anmelden</button>
+        <button type="submit" class="btn"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Einloggen</button>
     </form>
     <p class="muted">
-        Keine Mail bekommen? Schau im Spam-Ordner nach. Beim ersten Mal wird nur mit dem
-        richtigen Veranstaltungscode ein Anmeldecode verschickt – es sei denn, du hast
-        die Veranstaltung damit schon geöffnet.
+        Keine Mail bekommen? Schau im Spam-Ordner nach. Beim ersten Mal muss außerdem der
+        Veranstaltungscode gestimmt haben.
     </p>
+    {% if can_resend %}
+        <form method="post" data-submit-once action="{% url 'account_confirm_login_code' %}">
+            {% csrf_token %}
+            {{ redirect_field }}
+            <input type="hidden" name="action" value="resend">
+            <button type="submit" class="btn secondary"><i class="fa-solid fa-envelope" aria-hidden="true"></i>Code erneut senden</button>
+        </form>
+    {% endif %}
     {% if cancel_url %}
-        <a class="btn secondary" href="{{ cancel_url }}">Neu anfangen</a>
+        <a class="btn link" href="{{ cancel_url }}">Neu anfangen</a>
     {% else %}
         <form method="post" action="{% url 'account_logout' %}">
             {% csrf_token %}
             <input type="hidden" name="next" value="{% url 'account_login' %}">
-            <button type="submit" class="btn secondary">Andere E-Mail-Adresse verwenden</button>
+            <button type="submit" class="btn link">Andere E-Mail-Adresse verwenden</button>
         </form>
     {% endif %}
 {% endblock content %}

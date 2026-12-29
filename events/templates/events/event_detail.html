@@ -60,7 +60,7 @@
             <a class="btn link" href="{% url 'events:event_clone' event.pk %}"><i class="fa-solid fa-clone"></i>(Orga:) Veranstaltung klonen</a>
         {% endif %}
         {% if event.allow_code_login %}
-            <a class="btn link" href="{% url 'events:event_login_codes' event.pk %}"><i class="fa-solid fa-key"></i>(Orga:) Zugangscodes</a>
+            <a class="btn link" href="{% url 'events:event_login_codes' event.pk %}"><i class="fa-solid fa-key"></i>(Orga:) Persönliche Codes</a>
         {% endif %}
         <form method="post" action="{% url 'events:event_delete' event.pk %}" class="inline event-delete-form">
             {% csrf_token %}

@@ -21,13 +21,13 @@ document.addEventListener("DOMContentLoaded", function () {
     content.replaceChildren();
     var title = document.createElement("h2");
     title.id = "planning-field-title";
-    title.textContent = "Bitte anmelden";
+    title.textContent = "Bitte einloggen";
     var text = document.createElement("p");
     text.textContent = "Für diese Änderung ist eine persönliche Anmeldung nötig.";
     var link = document.createElement("a");
     link.className = "btn";
     link.href = url;
-    link.textContent = "Anmelden und bearbeiten";
+    link.textContent = "Einloggen und bearbeiten";
     content.append(title, text, link);
     feedback.textContent = "";
     link.focus();

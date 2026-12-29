@@ -202,6 +202,8 @@ ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_LOGIN_BY_CODE_ENABLED = True
+# „Code erneut senden“ auf der Eingabeseite (allauth: höchstens zweimal).
+ACCOUNT_LOGIN_BY_CODE_SUPPORTS_RESEND = True
 # Standard wären 3 Minuten - zu knapp, wenn die Mail verzögert ankommt. Die
 # Zahl der Fehlversuche (3) und die Rate-Limits bleiben unverändert.
 ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 10 * 60

@@ -53,14 +53,14 @@ class CodeLoginGatePageTests(TestCase):
 
     def test_gate_page_offers_the_code_form(self):
         response = client().get(f"/{self.event.pk}/")
-        self.assertContains(response, "Anmeldung mit Code (ohne E-Mail)")
+        self.assertContains(response, "Einloggen ohne E-Mail")
         self.assertContains(response, "Dein Name")
 
     def test_gate_page_hides_the_code_form_when_the_option_is_off(self):
         self.event.allow_code_login = False
         self.event.save(update_fields=["allow_code_login"])
         response = client().get(f"/{self.event.pk}/")
-        self.assertNotContains(response, "Anmeldung mit Code (ohne E-Mail)")
+        self.assertNotContains(response, "Einloggen ohne E-Mail")
 
     def test_get_is_rejected(self):
         response = client().get(f"/{self.event.pk}/zugang/code/")
@@ -101,7 +101,7 @@ class CodeLoginLinkTests(TestCase):
         self.assertContains(response, 'class="card login-hint"')
         self.assertContains(response, 'href="#code-login"')
         self.assertContains(response, 'id="code-login"')
-        self.assertContains(response, "Mit Code anmelden")
+        self.assertContains(response, "Mit Code einloggen")
         self.assertNotContains(response, "das Formular steht weiter unten")
 
     def test_the_code_form_comes_before_the_event_description(self):
@@ -132,7 +132,7 @@ class CodeLoginLinkTests(TestCase):
         response = c.get(f"/{self.event.pk}/")
 
         self.assertContains(response, 'href="/accounts/login/?next=/')
-        self.assertContains(response, ">Anmelden</a>")
+        self.assertContains(response, ">Einloggen</a>")
 
     def test_the_email_link_keeps_the_email_login_reachable(self):
         """Der Hinweis auf die E-Mail-Anmeldung darf nicht wieder zum Code
@@ -179,13 +179,13 @@ class CodeLoginRedirectTests(TestCase):
         response = client().get("/accounts/login/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Anmeldecode senden")
+        self.assertContains(response, "Code per E-Mail senden")
 
     def test_the_email_switch_stays_on_the_email_form(self):
         response = client().get(f"/accounts/login/?next=/{self.event.pk}/&email=1")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Anmeldecode senden")
+        self.assertContains(response, "Code per E-Mail senden")
 
     def test_events_without_code_login_stay_on_the_email_form(self):
         self.event.allow_code_login = False
@@ -199,7 +199,7 @@ class CodeLoginRedirectTests(TestCase):
         response = client().get("/accounts/login/?next=https://example.com/evil")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Anmeldecode senden")
+        self.assertContains(response, "Code per E-Mail senden")
 
     def test_a_protocol_relative_foreign_next_is_not_followed(self):
         response = client().get("/accounts/login/?next=//example.com/evil")
@@ -580,7 +580,7 @@ class PersonalCodeTests(TestCase):
         c.post(f"/{self.event.pk}/", {"access_password": PASSWORD})
         response = c.get(f"/{self.event.pk}/")
         self.assertTemplateUsed(response, "events/event_detail.html")
-        self.assertContains(response, "Anmeldung mit Code (ohne E-Mail)")
+        self.assertContains(response, "Einloggen ohne E-Mail")
         c.post(f"/{self.event.pk}/zugang/code/", {"code": self.code})
         self.assertEqual(c.session.get("_auth_user_id"), str(self.person.pk))
 
@@ -738,7 +738,7 @@ class OrgaCodePageTests(TestCase):
 
     def test_the_event_page_links_the_code_page(self):
         response = self._orga_client().get(f"/{self.event.pk}/")
-        self.assertContains(response, "Zugangscodes")
+        self.assertContains(response, "Persönliche Codes")
 
     def test_a_code_stays_revocable_after_the_person_cancels(self):
         """Wer nicht mehr dabei ist, aber noch einen Code hat, muss in der

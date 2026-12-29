@@ -97,7 +97,7 @@ class OneCodeLoginTests(TestCase):
         for name in ("account_login", "account_request_login_code"):
             page = self.client.get(reverse(name), secure=True, follow=True)
             self.assertEqual(page.redirect_chain[-1][0], reverse("account_confirm_login_code"))
-            self.assertContains(page, "Anmelden</button>")
+            self.assertContains(page, "Einloggen</button>")
         self.client.post(reverse("account_confirm_login_code"), {"code": code}, secure=True)
         self.assertEqual(self.client.session.get("_auth_user_id"), str(user.pk))
 

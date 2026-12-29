@@ -116,6 +116,16 @@ Nach der Anmeldung aus einer Liste heraus steht man wieder beim selben Eintrag.
 Wer noch keinen Namen hinterlegt hat, wird nach der Anmeldung per E-Mail-Code
 einmal danach gefragt (`/konto/name/`).
 
+## Begriffe und Eingabehilfen
+
+In der Oberfläche heißt das Konto-Anmelden **Einloggen**, die Teilnahme
+**Ich komme**. Es gibt drei Codes: den **Veranstaltungscode** (in der
+Einladung), den **Code aus der E-Mail** und den **persönlichen Code** (ohne
+E-Mail). „Passwort“ meint nur das eigene Konto. Der Code aus der E-Mail lässt
+sich zweimal erneut senden. Wer ohne Login eine Frage, Idee oder einen
+Kommentar absendet, findet den Text nach dem Einloggen wieder im Feld
+(`draft-keeper.js`, nur im selben Tab).
+
 ## Anmeldung nur mit Code (ohne E-Mail)
 
 Pro Veranstaltung lässt sich unter „Weitere Optionen“ die **Anmeldung nur mit

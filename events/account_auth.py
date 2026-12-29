@@ -16,6 +16,8 @@ Code-Eingabe nur noch die Bestätigungsseite, den Logout und statische Dateien
 durch. Anmeldungen per E-Mail-Code gelten als bestätigt: Wer den Code aus dem
 eigenen Postfach eingibt, hat den zweiten Faktor bereits erbracht.
 """
+import inspect
+
 from allauth.account.authentication import get_authentication_records
 from allauth.account.internal.flows.login import record_authentication
 from django.core.cache import cache
@@ -70,8 +72,14 @@ def code_login_allowed(user):
     return not password_login_only(user)
 
 
+# allauth vor 65.20 kennt den Parameter „user“ nicht; dort gehören die Einträge
+# ohnehin zur Sitzung. Die Instanzen laufen nicht alle mit derselben Version.
+_RECORDS_TAKE_USER = "user" in inspect.signature(get_authentication_records).parameters
+
+
 def authentication_methods(request, user):
-    return [record.get("method") for record in get_authentication_records(request, user)]
+    arguments = (request, user) if _RECORDS_TAKE_USER else (request,)
+    return [record.get("method") for record in get_authentication_records(*arguments)]
 
 
 def second_factor_satisfied(request, user):

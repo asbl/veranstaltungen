@@ -167,3 +167,51 @@ class LoginTextTests(Base):
 
     def test_honeypot_is_hidden_on_the_password_page(self):
         self.assertContains(self.client.get("/accounts/anmelden/"), '<p><input type="text" name="hp_feld"')
+
+
+class ClearWordingTests(Base):
+    def request_code(self, address="neu@example.org"):
+        self.client.post("/accounts/login/", {"login": address})
+        return self.client.get("/accounts/login/code/confirm/")
+
+    def test_code_page_offers_resend_and_the_new_code_works(self):
+        self.unlock()
+        page = self.request_code()
+        self.assertContains(page, "Code aus der E-Mail")
+        self.assertContains(page, 'name="action" value="resend"')
+        self.client.post("/accounts/login/code/confirm/", {"action": "resend"})
+        self.assertEqual(len(mail.outbox), 2)
+        response = self.client.post("/accounts/login/code/confirm/", {"code": self.code_from_mail()})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_resend_sends_nothing_to_uninvited_addresses(self):
+        page = self.request_code("fremd@example.org")
+        self.assertContains(page, 'name="action" value="resend"')
+        self.client.post("/accounts/login/code/confirm/", {"action": "resend"})
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_login_and_participation_use_different_words(self):
+        self.unlock()
+        page = self.client.get(self.url)
+        self.assertContains(page, "Ich komme")
+        self.assertContains(page, "Einloggen")
+        self.assertNotContains(page, ">Anmelden<")
+        self.assertNotContains(page, "</i>Anmelden")
+
+    def test_gate_asks_for_the_event_code(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, "Veranstaltungscode")
+        self.assertNotContains(page, "Zugangspasswort")
+
+    def test_event_form_avoids_old_words(self):
+        self.client.force_login(self.orga)
+        page = self.client.get(f"/{self.event.pk}/bearbeiten/")
+        self.assertNotContains(page, "Zugangspasswort")
+        self.assertNotContains(page, "Zugangscodes")
+
+    def test_text_forms_can_keep_a_draft(self):
+        self.unlock()
+        page = self.client.get(self.url)
+        for key in ("question", "idea"):
+            self.assertContains(page, f'data-draft="{key}"')

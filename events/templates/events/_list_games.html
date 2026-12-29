@@ -219,7 +219,7 @@
                                         </ul>
                                         {% if may_write %}
                                         <button type="button" class="btn link comment-toggle"><i class="fa-solid fa-comment"></i>Kommentieren</button>
-                                        <form method="post" action="{% action_url 'events:game_comment_create' game.pk %}" hidden>
+                                        <form data-draft="game-comment-{{ game.pk }}" method="post" action="{% action_url 'events:game_comment_create' game.pk %}" hidden>
                                             {% csrf_token %}
                                             <div class="simple-editor">
                                                 <div class="simple-editor-toolbar">

@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 {% load events_extras %}
-{% block title %}Dein Zugangscode{% endblock %}
+{% block title %}Dein persönlicher Code{% endblock %}
 {% block content %}
     <h1>{{ event.title }}</h1>
     <div class="card">
-        <h2>Dein persönlicher Zugangscode</h2>
+        <h2>Dein persönlicher Code</h2>
         {% if first_login %}
             <p>
-                Du bist jetzt als <strong>{{ person|display_name }}</strong> angemeldet – ohne E-Mail und ohne
-                Anmeldecode. Merke dir diesen Code, damit du auch auf einem anderen Gerät oder nach dem
+                Du bist jetzt als <strong>{{ person|display_name }}</strong> eingeloggt – ohne E-Mail. Merke dir diesen Code, damit du auch auf einem anderen Gerät oder nach dem
                 Löschen der Cookies wieder hereinkommst:
             </p>
         {% else %}
@@ -24,7 +23,7 @@
         <p>
             <a class="btn" href="{{ target }}"><i class="fa-solid fa-arrow-right"></i>Weiter zur Veranstaltung</a>
             {% if back_to_codes %}
-                <a class="btn secondary" href="{% url 'events:event_login_codes' event.pk %}">Zurück zu den Zugangscodes</a>
+                <a class="btn secondary" href="{% url 'events:event_login_codes' event.pk %}">Zurück zu den persönlichen Codes</a>
             {% endif %}
         </p>
     </div>

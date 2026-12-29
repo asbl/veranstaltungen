@@ -156,12 +156,12 @@ class PasswordLoginTests(TestCase):
 
     def test_login_form_is_reachable_without_password_too(self):
         response = client().get(self.url)
-        self.assertContains(response, "Mit Passwort anmelden")
+        self.assertContains(response, "Mit Passwort einloggen")
         self.assertContains(response, reverse("account_login"))
 
     def test_login_page_offers_both_ways(self):
         response = client().get(reverse("account_login"))
-        self.assertContains(response, "Anmeldecode senden")
+        self.assertContains(response, "Code per E-Mail senden")
         self.assertContains(response, "Mit Passwort und zweitem Faktor anmelden")
         self.assertContains(response, reverse("account_password_login"))
 

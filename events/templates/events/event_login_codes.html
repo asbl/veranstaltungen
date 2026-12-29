@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load events_extras %}
-{% block title %}Zugangscodes{% endblock %}
+{% block title %}Persönliche Codes{% endblock %}
 {% block content %}
-    <h1>„{{ event.title }}“: Zugangscodes</h1>
+    <h1>„{{ event.title }}“: Persönliche Codes</h1>
     <p>
         <a class="btn link" href="{% url 'events:event_detail' event.pk %}"><i class="fa-solid fa-arrow-left"></i>Zurück zur Veranstaltung</a>
     </p>
@@ -10,7 +10,7 @@
         {% if event.allow_code_login %}
             <p>
                 Diese Veranstaltung erlaubt die <strong>Anmeldung nur mit Code</strong>. Der
-                <strong>gemeinsame Veranstaltungscode</strong> ist das Zugangspasswort der Veranstaltung
+                <strong>gemeinsame Veranstaltungscode</strong> steht in der Einladung
                 (änderbar unter „Veranstaltung bearbeiten“) – wer ihn zusammen mit seinem Namen eingibt,
                 ist ohne E-Mail dabei. Den <strong>persönlichen Code</strong> hier unten vergibst du an
                 einzelne Personen, damit sie auch auf einem anderen Gerät wieder in ihren Eintrag kommen.

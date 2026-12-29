@@ -1,5 +1,5 @@
 <div class="card" id="code-login">
-    <h2>Anmeldung mit Code (ohne E-Mail)</h2>
+    <h2>Einloggen ohne E-Mail</h2>
     <p class="muted">
         {% if code_login_form.unlocked %}
             Zum ersten Mal dabei? Dein Name genügt. Sonst gib deinen persönlichen Code ein.
@@ -20,6 +20,6 @@
             {% include "events/_code_login_code_field.html" %}
             {% include "events/_code_login_name_field.html" %}
         {% endif %}
-        <button type="submit" class="btn"><i class="fa-solid fa-key"></i>Mit Code anmelden</button>
+        <button type="submit" class="btn"><i class="fa-solid fa-key"></i>Mit Code einloggen</button>
     </form>
 </div>

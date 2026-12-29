@@ -2,19 +2,19 @@
     <div class="card login-hint">
         <p>
             <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-            Du bist nicht angemeldet – stöbern kannst du trotzdem.
+            Du bist nicht eingeloggt – stöbern kannst du trotzdem.
             {% if code_login_form %}
-                Zum Mitmachen, Zusagen, Fragen und anderen Einträgen meldest du dich hier mit deinem
-                Zugangscode an – ohne E-Mail-Adresse.
+                Zum Mitmachen, Zusagen, Fragen und anderen Einträgen logge dich hier ein –
+                ohne E-Mail-Adresse.
             {% else %}
-                Für die Anmeldung zur Veranstaltung, Zusagen, Fragen und andere Einträge brauchst du ein Konto.
+                Zum Zusagen, für Fragen und andere Einträge logge dich ein.
             {% endif %}
         </p>
         {% if code_login_form %}
-            <a class="btn" href="#code-login"><i class="fa-solid fa-key" aria-hidden="true"></i>Mit Code anmelden</a>
-            <a class="btn link" href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}&amp;email=1">Mit E-Mail-Adresse anmelden</a>
+            <a class="btn" href="#code-login"><i class="fa-solid fa-key" aria-hidden="true"></i>Mit Code einloggen</a>
+            <a class="btn link" href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}&amp;email=1">Mit E-Mail-Adresse einloggen</a>
         {% else %}
-            <a class="btn" href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}" aria-label="Anmelden mit deinem Konto"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Anmelden</a>
+            <a class="btn" href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}" aria-label="Einloggen mit deinem Konto"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Einloggen</a>
         {% endif %}
     </div>
 {% endif %}

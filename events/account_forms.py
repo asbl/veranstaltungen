@@ -48,7 +48,7 @@ REMEMBER_LABEL = "30 Tage auf diesem Gerät angemeldet bleiben"
 
 def _event_code_field():
     return forms.CharField(
-        label="Veranstaltungscode (nur bei der ersten Anmeldung)",
+        label="Veranstaltungscode (nur beim ersten Mal)",
         required=False,
         # Bewusst kein Passwortfeld: Browser speichern sonst den Veranstaltungscode
         # als Passwort des Kontos und bieten ihn bei der Passwort-Anmeldung an.

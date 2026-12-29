@@ -59,9 +59,9 @@
                     <a href="{% url 'account_logout' %}"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span class="nav-label">Logout</span></a>
                 {% else %}
                     {% if code_login_form %}
-                        <a href="#code-login"><i class="fa-solid fa-right-to-bracket"></i>Login</a>
+                        <a href="#code-login"><i class="fa-solid fa-right-to-bracket"></i>Einloggen</a>
                     {% else %}
-                        <a href="{% url 'account_login' %}{% if event.pk %}?next={{ event.get_absolute_url|urlencode }}{% endif %}"><i class="fa-solid fa-right-to-bracket"></i>Login</a>
+                        <a href="{% url 'account_login' %}{% if event.pk %}?next={{ event.get_absolute_url|urlencode }}{% endif %}"><i class="fa-solid fa-right-to-bracket"></i>Einloggen</a>
                     {% endif %}
                 {% endif %}
             </nav>
@@ -80,6 +80,7 @@
     {% legal_footer %}
     <script src="{% static 'events/js/legal-dialogs.js' %}"></script>
     <script src="{% static 'events/js/login-return.js' %}"></script>
+    <script src="{% static 'events/js/draft-keeper.js' %}"></script>
     <script src="{% static 'events/js/form-error-summary.js' %}"></script>
     <script src="{% static 'events/js/submit-once.js' %}"></script>
     <script src="{% static 'events/js/password-toggle.js' %}"></script>

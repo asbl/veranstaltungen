@@ -598,8 +598,8 @@ class LoginHintTests(TestCase):
         response = client.get(f"/{self.event.pk}/")
 
         self.assertContains(response, 'href="#code-login"')
-        self.assertContains(response, "Mit Code anmelden")
-        self.assertContains(response, "Anmeldung mit Code (ohne E-Mail)")
+        self.assertContains(response, "Mit Code einloggen")
+        self.assertContains(response, "Einloggen ohne E-Mail")
 
     def test_no_code_hint_without_code_login(self):
         client = Client(SERVER_NAME="localhost")
@@ -3423,14 +3423,14 @@ class EventAccessLoginCodeTests(TestCase):
     def test_gate_page_shows_email_form_when_enabled(self):
         client = Client(SERVER_NAME="localhost")
         response = client.get(f"/{self.event.pk}/")
-        self.assertContains(response, "Anmeldung per E-Mail-Adresse")
+        self.assertContains(response, "Mit E-Mail-Adresse einloggen")
 
     def test_gate_page_hides_email_form_when_disabled(self):
         self.event.allow_known_persons_signup = False
         self.event.save(update_fields=["allow_known_persons_signup"])
         client = Client(SERVER_NAME="localhost")
         response = client.get(f"/{self.event.pk}/")
-        self.assertNotContains(response, "Anmeldung per E-Mail-Adresse")
+        self.assertNotContains(response, "Mit E-Mail-Adresse einloggen")
 
     def test_get_is_rejected(self):
         client = Client(SERVER_NAME="localhost")

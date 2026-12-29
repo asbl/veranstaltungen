@@ -4,7 +4,7 @@
         {% include "events/_list_description.html" %}
         {% if may_write %}
             <button type="button" class="btn section-add-btn comment-toggle" data-target="question-create-form"><i class="fa-solid fa-plus"></i>Frage stellen</button>
-            <form id="question-create-form" class="inline-create-form" method="post" action="{% action_url 'events:question_create' event.pk %}" hidden>
+            <form id="question-create-form" data-draft="question" class="inline-create-form" method="post" action="{% action_url 'events:question_create' event.pk %}" hidden>
                 {% csrf_token %}
                 <div class="simple-editor">
                     <div class="simple-editor-toolbar">
@@ -113,7 +113,7 @@
 
                                 {% if may_write %}
                                 <button type="button" class="btn link comment-toggle"><i class="fa-solid fa-reply"></i>Antworten</button>
-                                <form class="qa-answer-form" method="post" action="{% action_url 'events:answer_reply_create' answer.pk %}" hidden>
+                                <form class="qa-answer-form" data-draft="reply-{{ answer.pk }}" method="post" action="{% action_url 'events:answer_reply_create' answer.pk %}" hidden>
                                     {% csrf_token %}
                                     <div class="simple-editor">
                                         <div class="simple-editor-toolbar">
@@ -132,7 +132,7 @@
 
                     {% if may_write %}
                     <button type="button" class="btn link comment-toggle"><i class="fa-solid fa-reply"></i>Antworten</button>
-                    <form class="qa-answer-form" method="post" action="{% action_url 'events:answer_create' question.pk %}" hidden>
+                    <form class="qa-answer-form" data-draft="answer-{{ question.pk }}" method="post" action="{% action_url 'events:answer_create' question.pk %}" hidden>
                         {% csrf_token %}
                         <div class="simple-editor">
                             <div class="simple-editor-toolbar">
