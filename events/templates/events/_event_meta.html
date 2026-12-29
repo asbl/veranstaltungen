@@ -1,0 +1,4 @@
+<p class="event-meta">
+    <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>{% for day in event.days.all %}{{ day.display_label }}{% if not forloop.last %} · {% endif %}{% empty %}Termin noch offen{% endfor %}</span>
+    {% if event.location %}<span><i class="fa-solid fa-location-dot" aria-hidden="true"></i>{{ event.location }}</span>{% endif %}
+</p>

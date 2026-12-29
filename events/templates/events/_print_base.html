@@ -11,8 +11,8 @@
         @font-face { font-family: "Source Sans 3"; font-weight: 700; src: url("{% static 'events/fonts/SourceSans3-Bold.woff2' %}") format("woff2"); }
         :root {
             --dark: #20241f;
-            --green: {% firstof event.accent_color_css site_settings.accent_color_css '#146738' %};
-            --on-green: {% firstof event.on_accent site_settings.on_accent '#ffffff' %};
+            --green: {% firstof event.ui_accent_text site_settings.ui_accent_text '#146738' %};
+            --on-green: #ffffff;
             --tint: color-mix(in srgb, var(--green) 10%, #ffffff);
             --accent: color-mix(in srgb, var(--green) 82%, #000000);
             --muted: #5b6159;

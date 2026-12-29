@@ -20,7 +20,7 @@
                     {% endif %}
                     <details class="day-attendee-details">
                         <summary>
-                            <span class="pill">👥 {{ day.total_count }} gesamt{% if event.attendance_roles %} · {{ day.member_count }} Mitglieder · {{ day.guest_count }} Nichtmitglieder{% endif %}</span>
+                            <span class="pill"><i class="fa-solid fa-users" aria-hidden="true"></i> {{ day.total_count }} gesamt{% if event.attendance_roles %} · {{ day.member_count }} Mitglieder · {{ day.guest_count }} Nichtmitglieder{% endif %}</span>
                         </summary>
                         <ul class="sublist">
                             {% if event.attendance_roles %}
@@ -55,7 +55,7 @@
         {% if event.declines.count %}
             <details class="day-attendee-details">
                 <summary>
-                    <span class="pill">🚫 {{ event.declines.count }} {% if event.declines.count == 1 %}Absage{% else %}Absagen{% endif %}</span>
+                    <span class="pill"><i class="fa-solid fa-ban" aria-hidden="true"></i> {{ event.declines.count }} {% if event.declines.count == 1 %}Absage{% else %}Absagen{% endif %}</span>
                 </summary>
                 <ul class="sublist">
                     {% for decline in event.declines.all %}

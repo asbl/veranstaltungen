@@ -167,7 +167,7 @@ class SiteSettingsTests(TestCase):
             self.assertEqual(site.accent_color_css, "#009a38")
             self.assertEqual(site.on_accent, "#ffffff")
             html = render_to_string("base.html", request=RequestFactory().get("/"))
-            self.assertIn("--color-accent: #009a38", html)
+            self.assertIn(f"--color-accent: {site.ui_accent}", html)
             self.assertNotIn("#0f0;", html)
             self.assertNotIn("#fff;}", html)
 
@@ -213,7 +213,7 @@ class SiteSettingsTests(TestCase):
         SiteSettings.objects.filter(pk=1).update(accent_color="blau")
         response = self.client.get(reverse("events:event_list"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "--color-accent: #009a38")
+        self.assertContains(response, f"--color-accent: {SiteSettings.load().ui_accent}")
 
     def test_short_accent_color_is_stored_with_six_digits(self):
         """Sonst zeigt der Farbwähler Schwarz und speichert es beim nächsten Mal."""
@@ -557,7 +557,7 @@ class LoginHintTests(TestCase):
 
         response = client.get(f"/{self.event.pk}/")
 
-        self.assertContains(response, "Bitte gib das Zugangspasswort (den Veranstaltungscode) ein")
+        self.assertContains(response, "Bitte gib den Veranstaltungscode ein")
         self.assertNotContains(response, "login-hint")
 
     def test_login_button_escapes_the_return_path(self):
@@ -586,7 +586,7 @@ class LoginHintTests(TestCase):
         response = client.get(f"/{self.event.pk}/")
 
         self.assertContains(response, self.event.title)
-        self.assertNotContains(response, "Bitte gib das Zugangspasswort ein")
+        self.assertNotContains(response, "Bitte gib den Veranstaltungscode ein")
         self.assertNotContains(response, "login-hint")
 
     def test_hint_points_to_the_code_login_when_available(self):
@@ -3538,7 +3538,7 @@ class EventReadonlyTests(TestCase):
     def test_event_list_shows_readonly_badge(self):
         client = Client(SERVER_NAME="localhost")
         response = client.get("/")
-        self.assertContains(response, "Beendet · schreibgeschützt")
+        self.assertContains(response, '<span class="pill neutral">Beendet</span>', html=True)
 
     def test_participant_writes_are_blocked(self):
         client = Client(SERVER_NAME="localhost")

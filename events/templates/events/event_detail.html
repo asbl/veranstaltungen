@@ -50,7 +50,7 @@
             <p class="recent-changes feature muted">Es gibt nichts neues seit deinem letzten Besuch</p>
         {% endif %}
     {% endif %}
-    {% if event.location %}<p class="muted">📍 {{ event.location }}</p>{% endif %}
+    {% if event.location %}<p class="muted"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ event.location }}</p>{% endif %}
     {% if event.planning_enabled and not event.days.all %}<p class="pill">Termin noch offen</p>{% endif %}
     {% if event.description %}<div class="prose">{{ event.description|simple_markdown }}</div>{% endif %}
     {% if can_manage %}

@@ -6,16 +6,23 @@
   das kurze Kommentarzeichen von Django gilt nur fuer eine Zeile, mehrzeilig
   stand der Text am 02.12.2026 als Rohtext auf der Seite.
 {% endcomment %}
-<html lang="de" style="--color-accent: {% firstof event.accent_color_css site_settings.accent_color_css '#009a38' %}; --color-on-accent: {% firstof event.on_accent site_settings.on_accent '#ffffff' %};">
+<html lang="de" style="--color-accent: {% firstof event.ui_accent site_settings.ui_accent '#00842f' %}; --color-on-accent: {% firstof event.on_accent site_settings.on_accent '#ffffff' %}; --color-accent-text: {% firstof event.ui_accent_text site_settings.ui_accent_text '#00842f' %};">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Veranstaltungen{% endblock %} · {{ site_settings.name|default:"Veranstaltungen" }}</title>
+    <meta name="description" content="{% if event.title %}{{ event.title }}: {% endif %}Termine, Anmeldung und Organisation – {{ site_settings.name|default:"Veranstaltungen" }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ site_settings.name|default:"Veranstaltungen" }}">
+    <meta property="og:title" content="{% firstof event.title site_settings.name "Veranstaltungen" %}">
+    <meta property="og:description" content="Termine, Anmeldung und Organisation">
+    <link rel="icon" href="{% url 'events:favicon' %}" type="image/svg+xml">
     <link rel="stylesheet" href="{% static 'events/fontawesome/css/fontawesome.min.css' %}">
     <link rel="stylesheet" href="{% static 'events/fontawesome/css/solid.min.css' %}">
     <link rel="stylesheet" href="{% static 'events/css/style.css' %}">
 </head>
 <body>
+    <a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
     <header class="site-header">
         <div class="header-inner">
             <a class="brand" href="{% url 'events:event_list' %}">
@@ -38,18 +45,18 @@
                 {% endif %}
                 <span>Veranstaltungen</span>
             </a>
-            <nav>
+            <nav class="site-nav-main{% if not perms.events.add_event %} only-home{% endif %}" aria-label="Hauptnavigation">
                 <a href="{% url 'events:event_list' %}">Alle Veranstaltungen</a>
                 {% if perms.events.add_event %}
                     <a href="{% url 'events:event_create' %}"><i class="fa-solid fa-plus"></i>Neue Veranstaltung</a>
                 {% endif %}
             </nav>
             <span class="spacer"></span>
-            <nav>
-                {% if user.is_staff %}<a href="{% url 'admin:index' %}"><i class="fa-solid fa-gauge"></i>Admin</a>{% endif %}
+            <nav class="site-nav-account" aria-label="Konto">
+                {% if user.is_staff %}<a href="{% url 'admin:index' %}"><i class="fa-solid fa-gauge" aria-hidden="true"></i><span class="nav-label">Admin</span></a>{% endif %}
                 {% if user.is_authenticated %}
-                    <a href="{% url 'account_settings' %}" title="Einstellungen: Passwort, zweiter Faktor, Anmeldeart"><i class="fa-solid fa-gear"></i>Einstellungen</a>
-                    <a href="{% url 'account_logout' %}"><i class="fa-solid fa-right-from-bracket"></i>Logout</a>
+                    <a href="{% url 'account_settings' %}" title="Einstellungen: Passwort, zweiter Faktor, Anmeldeart"><i class="fa-solid fa-gear" aria-hidden="true"></i><span class="nav-label">Einstellungen</span></a>
+                    <a href="{% url 'account_logout' %}"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span class="nav-label">Logout</span></a>
                 {% else %}
                     {% if code_login_form %}
                         <a href="#code-login"><i class="fa-solid fa-right-to-bracket"></i>Login</a>
@@ -60,11 +67,11 @@
             </nav>
         </div>
     </header>
-    <main>
+    <main id="inhalt" tabindex="-1">
         {% if messages %}
-            <ul class="messages">
+            <ul class="messages" id="meldungen">
                 {% for message in messages %}
-                    <li class="{{ message.tags }}">{{ message }}</li>
+                    <li class="{{ message.tags }}"{% if message.level_tag == "error" %} role="alert"{% endif %}>{{ message }}</li>
                 {% endfor %}
             </ul>
         {% endif %}
@@ -75,6 +82,7 @@
     <script src="{% static 'events/js/login-return.js' %}"></script>
     <script src="{% static 'events/js/form-error-summary.js' %}"></script>
     <script src="{% static 'events/js/submit-once.js' %}"></script>
+    <script src="{% static 'events/js/password-toggle.js' %}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

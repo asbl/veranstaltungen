@@ -14,7 +14,8 @@
 
     function revealLink(link, behavior) {
         var targetLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
-        nav.scrollTo({left: targetLeft, behavior: behavior || "auto"});
+        var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        nav.scrollTo({left: targetLeft, behavior: reduced ? "auto" : behavior || "auto"});
     }
 
     function updateOverflowHints() {

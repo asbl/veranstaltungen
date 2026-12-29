@@ -166,7 +166,7 @@ class EventCodeLoginForm(forms.Form):
 
     code = forms.CharField(
         label="Code",
-        help_text="Dein persönlicher Code – oder der Veranstaltungscode (Zugangspasswort).",
+        help_text="Dein persönlicher Code – oder der Veranstaltungscode.",
         widget=forms.PasswordInput(attrs={"autocomplete": "off"}),
     )
     name = forms.CharField(

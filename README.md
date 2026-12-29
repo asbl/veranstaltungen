@@ -62,8 +62,9 @@ und `SITE_DOMAIN=localhost` setzt.
   `.game-actions`, ...), die Linien und die Druckansichten entstehen mit
   `color-mix()` daraus, ebenso der Platzhalter im Seitenkopf. Die Schriftfarbe
   auf der Akzentfarbe (weiß oder dunkel) wählt `events/theme.py` nach der
-  Helligkeit. Für Text (Links, Überschriften) gilt die Akzentfarbe selbst -
-  deshalb lieber eine kräftige, dunkle Farbe wählen.
+  Helligkeit. Für Text (Links, Überschriften) und für Flächen mit weißer
+  Schrift dunkelt die Seite die Farbe bei Bedarf so weit ab, dass der Kontrast
+  WCAG AA (4,5:1) erreicht; gespeichert bleibt der eingestellte Wert.
   Der Wert muss eine Hex-Farbe sein - `#009a38` oder kurz `#0a8`; alles andere
   lehnt das Formular ab bzw. verhindert bei `THEME_ACCENT_COLOR` den Start. Ein
   leerer `THEME_ACCENT_COLOR=` bedeutet Standardfarbe.

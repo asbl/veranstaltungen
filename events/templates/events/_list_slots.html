@@ -39,7 +39,7 @@
                             <li>
                                 {% commitment_link signup.user event %}
                                 {% if not signup.user_is_attending %}
-                                    <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet">⚠️ nicht angemeldet</span>
+                                    <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> nicht angemeldet</span>
                                 {% endif %}
                                 {% if signup.user == user and may_write or can_manage %}
                                     <form class="inline" method="post" action="{% url 'events:slot_signup_cancel' signup.pk %}">

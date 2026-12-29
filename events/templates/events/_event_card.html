@@ -1,12 +1,5 @@
-<div class="card">
-    <h2><a href="{{ event.get_absolute_url }}">{{ event.title }}</a></h2>
-    {% if event.location %}<p class="muted">📍 {{ event.location }}</p>{% endif %}
-    <p>
-        {% for day in event.days.all %}
-            <span class="pill">{{ day.display_label }}</span>
-        {% empty %}
-            <span class="pill">Termin noch offen</span>
-        {% endfor %}
-        {% if event.is_readonly %}<span class="pill">Beendet · schreibgeschützt</span>{% endif %}
-    </p>
+<div class="card event-card{% if event.is_finished %} is-past{% endif %}">
+    <h3><a class="event-card-link" href="{{ event.get_absolute_url }}">{{ event.title }}</a></h3>
+    {% include "events/_event_meta.html" %}
+    {% if event.is_readonly %}<p><span class="pill neutral">Beendet</span></p>{% endif %}
 </div>

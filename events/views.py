@@ -328,6 +328,23 @@ def _themed_logo(site_settings, svg):
                   flags=re.IGNORECASE)
 
 
+def favicon(request):
+    """Symbol für den Browser-Tab: der Platzhalter in der Farbe der Instanz."""
+    site_settings = SiteSettings.load()
+    accent, dot = site_settings.accent_color_css, site_settings.on_accent
+    dots = "".join(
+        f'<circle cx="{x}" cy="{y}" r="6" fill="{dot}"/>'
+        for x, y in ((20, 20), (44, 20), (32, 32), (20, 44), (44, 44))
+    )
+    response = HttpResponse(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        f'<rect x="2" y="2" width="60" height="60" rx="12" fill="{accent}"/>{dots}</svg>',
+        content_type="image/svg+xml",
+    )
+    response["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
 def site_logo(request):
     """Öffentliches Logo des Betreibers aus den SiteSettings (MEDIA_ROOT).
 
@@ -638,7 +655,9 @@ def _render_event_password(request, event, status=None, code_login_form=None, co
     sich ohne Schlüssel anmelden“) sowie die Anmeldung mit Code („Anmeldung
     nur mit Code, ohne E-Mail“). Übergebene Formulare sind gebunden und werden
     mit ihren Fehlern angezeigt."""
-    context = {"event": event}
+    # Nur das Absenden des Veranstaltungscodes selbst markiert dessen Feld.
+    password_error = request.method == "POST" and "access_password" in request.POST
+    context = {"event": event, "password_error": password_error}
     if code_form is not None or event.allow_known_persons_signup:
         context["code_form"] = code_form or EventAccessLoginCodeForm()
     if event.allow_code_login:
@@ -738,7 +757,7 @@ def event_detail(request, pk=None, slug=None):
                     return redirect(request.path)
                 return redirect("events:event_detail", pk=gate_event.pk)
             failed_attempts = _record_failed_event_access_attempt(request, gate_event)
-            messages.error(request, "Falsches Passwort.")
+            messages.error(request, "Falscher Veranstaltungscode.")
             if failed_attempts >= EVENT_ACCESS_MAX_ATTEMPTS:
                 messages.error(request, "Zu viele Fehlversuche. Bitte versuche es später erneut.")
                 return _render_event_password(request, gate_event, status=429)

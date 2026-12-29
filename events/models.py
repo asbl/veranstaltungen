@@ -185,6 +185,16 @@ class Event(models.Model):
         color = self.accent_color_css
         return theme.on_accent(color) if color else ""
 
+    @property
+    def ui_accent(self):
+        color = self.accent_color_css
+        return theme.surface_color(color) if color else ""
+
+    @property
+    def ui_accent_text(self):
+        color = self.accent_color_css
+        return theme.readable_text_color(color) if color else ""
+
     def save(self, *args, **kwargs):
         if self.slug or kwargs.get("update_fields") is not None:
             return super().save(*args, **kwargs)
@@ -1316,6 +1326,14 @@ class SiteSettings(models.Model):
     def on_accent(self):
         """Schriftfarbe auf der Akzentfarbe (weiß oder fast schwarz)."""
         return theme.on_accent(self.accent_color_css)
+
+    @property
+    def ui_accent(self):
+        return theme.surface_color(self.accent_color_css)
+
+    @property
+    def ui_accent_text(self):
+        return theme.readable_text_color(self.accent_color_css)
 
     def __str__(self):
         return self.name

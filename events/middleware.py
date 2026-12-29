@@ -246,5 +246,5 @@ class EventAccessMiddleware:
         if not isinstance(exception, EventAccessRequired) or request.method != "GET":
             return None
         remember_target(request, exception.event, request.get_full_path())
-        messages.info(request, "Bitte gib zuerst das Zugangspasswort der Veranstaltung ein.")
+        messages.info(request, "Bitte gib zuerst den Veranstaltungscode ein.")
         return redirect(exception.event.get_absolute_url())

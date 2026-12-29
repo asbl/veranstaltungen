@@ -30,6 +30,11 @@ DARK_ON_ACCENT = "#1c1c1c"
 # keine Folge dieser Aenderung.
 LUMINANCE_THRESHOLD = 0.32
 
+# Seitenhintergrund (--color-bg in style.css) und der Mindestkontrast für
+# normalen Text nach WCAG AA. Was darauf lesbar ist, ist es auch auf Weiß.
+PAGE_BACKGROUND = "#f7f7f7"
+MIN_TEXT_CONTRAST = 4.5
+
 
 class InvalidAccentColor(ValueError):
     """Die Eingabe ist keine Hex-Farbe."""
@@ -67,6 +72,39 @@ def on_accent(color):
     except InvalidAccentColor:
         accent = DEFAULT_ACCENT_COLOR
     return DARK_ON_ACCENT if luminance(accent) > LUMINANCE_THRESHOLD else LIGHT_ON_ACCENT
+
+
+def contrast(first, second):
+    """Kontrastverhältnis zweier Hex-Farben nach WCAG (1 bis 21)."""
+    light, dark = sorted((luminance(first), luminance(second)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def readable_text_color(color):
+    """Die Akzentfarbe, so weit abgedunkelt, dass sie als Text lesbar ist."""
+    accent = normalize(color)
+    channels = [int(accent[index:index + 2], 16) for index in (1, 3, 5)]
+    for percent in range(100, -1, -1):
+        shade = "#" + "".join(f"{channel * percent // 100:02x}" for channel in channels)
+        # Auch auf der getönten Fläche derselben Farbe (--color-accent-soft).
+        tint = "#" + "".join(
+            f"{255 - (255 - int(shade[index:index + 2], 16)) // 10:02x}" for index in (1, 3, 5)
+        )
+        if min(contrast(shade, PAGE_BACKGROUND), contrast(shade, tint)) >= MIN_TEXT_CONTRAST:
+            break
+    return shade
+
+
+def surface_color(color):
+    """Akzentfarbe für Flächen (Knöpfe, Markierungen).
+
+    Trägt die Fläche weiße Schrift, muss sie dafür dunkel genug sein. Helle
+    Akzente mit dunkler Schrift bleiben, wie sie eingestellt sind.
+    """
+    accent = normalize(color)
+    if on_accent(accent) == DARK_ON_ACCENT:
+        return accent
+    return readable_text_color(accent)
 
 
 def validate_accent_color(value):

@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
@@ -6,6 +7,8 @@ app_name = "events"
 
 urlpatterns = [
     path("logo/", views.site_logo, name="site_logo"),
+    path("favicon.svg", views.favicon, name="favicon"),
+    path("favicon.ico", RedirectView.as_view(pattern_name="events:favicon")),
     path("<int:pk>/werbung/aliase/", views.advert_aliases, name="advert_aliases"),
     path("<int:pk>/werbung/aliase/<int:identity_id>/", views.advert_aliases, name="advert_alias_edit"),
     path("<int:pk>/planung/<int:item_id>/verantwortlich/", views.planning_people_edit, name="planning_people_edit"),
