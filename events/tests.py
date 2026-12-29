@@ -2060,7 +2060,7 @@ class PotluckItemPermissionTests(TestCase):
         self.assertEqual(self.item.unit, "Schüsseln")
         self.assertFalse(OrgaActionLog.objects.exists())
 
-    def test_owner_cannot_edit_or_delete_once_claimed(self):
+    def test_owner_can_edit_but_not_delete_once_claimed(self):
         PotluckClaim.objects.create(item=self.item, user=self.other, quantity=1)
         client = Client(SERVER_NAME="localhost")
         client.force_login(self.owner)
@@ -2068,11 +2068,10 @@ class PotluckItemPermissionTests(TestCase):
         edit_response = client.post(f"/mitbringliste/{self.item.pk}/bearbeiten/", self._edit_data())
         delete_response = client.post(f"/mitbringliste/{self.item.pk}/loeschen/")
 
-        self.assertEqual(edit_response.status_code, 403)
+        self.assertEqual(edit_response.status_code, 302)
         self.assertEqual(delete_response.status_code, 403)
         self.item.refresh_from_db()
-        self.assertEqual(self.item.title, "Salat")
-        self.assertTrue(PotluckItem.objects.filter(pk=self.item.pk).exists())
+        self.assertEqual(self.item.title, "Kartoffelsalat")
 
     def test_orga_can_still_edit_and_delete_claimed_item(self):
         PotluckClaim.objects.create(item=self.item, user=self.other, quantity=1)
@@ -2085,7 +2084,7 @@ class PotluckItemPermissionTests(TestCase):
         self.item.refresh_from_db()
         self.assertEqual(self.item.title, "Kartoffelsalat")
 
-    def test_unrelated_user_cannot_edit_or_delete(self):
+    def test_unrelated_user_can_edit_but_not_delete(self):
         client = Client(SERVER_NAME="localhost")
         client.force_login(self.other)
 
@@ -2094,10 +2093,11 @@ class PotluckItemPermissionTests(TestCase):
         )
         delete_response = client.post(f"/mitbringliste/{self.item.pk}/loeschen/")
 
-        self.assertEqual(edit_response.status_code, 403)
+        self.assertEqual(edit_response.status_code, 302)
         self.assertEqual(delete_response.status_code, 403)
         self.item.refresh_from_db()
-        self.assertEqual(self.item.title, "Salat")
+        self.assertEqual(self.item.title, "Kartoffelsalat")
+        self.assertEqual(OrgaActionLog.objects.get().actor, self.other)
 
     def test_orga_can_edit_others_item_and_action_is_logged(self):
         client = Client(SERVER_NAME="localhost")
@@ -2132,7 +2132,7 @@ class PotluckItemPermissionTests(TestCase):
             "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
         }
     )
-    def test_actions_are_below_title_and_only_visible_to_owner_or_orga(self):
+    def test_actions_are_below_title_and_delete_only_for_owner_or_orga(self):
         owner_client = Client(SERVER_NAME="localhost")
         owner_client.force_login(self.owner)
         owner_html = owner_client.get(f"/{self.event.pk}/").content.decode()
@@ -2146,27 +2146,26 @@ class PotluckItemPermissionTests(TestCase):
         orga_client = Client(SERVER_NAME="localhost")
         orga_client.force_login(self.orga)
         orga_html = orga_client.get(f"/{self.event.pk}/").content.decode()
-        self.assertIn("(Orga:) Bearbeiten", orga_html)
         self.assertIn("(Orga:) Löschen", orga_html)
 
         other_client = Client(SERVER_NAME="localhost")
         other_client.force_login(self.other)
         other_html = other_client.get(f"/{self.event.pk}/").content.decode()
-        self.assertNotIn('class="potluck-item-actions"', other_html)
+        self.assertIn('class="potluck-item-actions"', other_html)
+        self.assertNotIn(f"/mitbringliste/{self.item.pk}/loeschen/", other_html)
 
-    def test_actions_hidden_for_owner_but_shown_for_orga_once_claimed(self):
+    def test_delete_hidden_for_owner_but_shown_for_orga_once_claimed(self):
         PotluckClaim.objects.create(item=self.item, user=self.other, quantity=1)
 
         owner_client = Client(SERVER_NAME="localhost")
         owner_client.force_login(self.owner)
         owner_html = owner_client.get(f"/{self.event.pk}/").content.decode()
-        self.assertNotIn('class="potluck-item-actions"', owner_html)
+        self.assertNotIn(f"/mitbringliste/{self.item.pk}/loeschen/", owner_html)
 
         orga_client = Client(SERVER_NAME="localhost")
         orga_client.force_login(self.orga)
         orga_html = orga_client.get(f"/{self.event.pk}/").content.decode()
-        self.assertIn('class="potluck-item-actions"', orga_html)
-        self.assertIn("(Orga:) Bearbeiten", orga_html)
+        self.assertIn(f"/mitbringliste/{self.item.pk}/loeschen/", orga_html)
         self.assertIn("(Orga:) Löschen", orga_html)
 
 
@@ -3899,7 +3898,7 @@ class ListPrintTests(TestCase):
         self.client.force_login(self.owner)
 
     def test_potluck_print_shows_names_quantities_and_open_items(self):
-        salad = PotluckItem.objects.create(event=self.event, title="Salat", needed_quantity=3, unit="Schüsseln")
+        salad = PotluckItem.objects.create(event=self.event, title="Salat", needed_quantity=4, unit="Schüsseln")
         PotluckItem.objects.create(event=self.event, title="Brot")
         PotluckClaim.objects.create(item=salad, user=self.owner, quantity=1, comment="Nudelsalat")
         PotluckClaim.objects.create(item=salad, name="Oma Erna", quantity=1)
@@ -3909,7 +3908,7 @@ class ListPrintTests(TestCase):
         self.assertNotContains(response, "Nudelsalat")
         self.assertContains(response, "<b>Oma Erna</b>")
         self.assertContains(response, "<b>print-helper</b> 1 Schüsseln <span class=\"note\">(nicht angemeldet)</span>")
-        self.assertContains(response, "1 von 3 Schüsseln offen")
+        self.assertContains(response, "1 von 4 Schüsseln offen")
         self.assertContains(response, 'class="write-in"', count=2)
         self.assertContains(response, "@media print")
         detail = self.client.get(f"/{self.event.pk}/")
