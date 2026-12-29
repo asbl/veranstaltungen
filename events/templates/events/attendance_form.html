@@ -92,6 +92,7 @@
                             {{ person_form.name }}
                             {{ person_form.name.errors }}
                             {{ person_form.non_field_errors }}
+                            <p class="duplicate-hint" hidden></p>
                         </td>
                         {% if event.attendance_roles %}<td><div class="pill-group">{{ person_form.role }}</div>{{ person_form.role.errors }}</td>{% endif %}
                         {% if not form.days.field.single_day_id %}<td><div class="pill-group">{{ person_form.days }}</div>{{ person_form.days.errors }}</td>{% endif %}
@@ -109,7 +110,7 @@
 
         <template id="empty-guest-template">
             <tr class="guest-row">
-                <td>{{ formset.empty_form.name }}</td>
+                <td>{{ formset.empty_form.name }}<p class="duplicate-hint" hidden></p></td>
                 {% if event.attendance_roles %}<td><div class="pill-group">{{ formset.empty_form.role }}</div></td>{% endif %}
                 {% if not form.days.field.single_day_id %}<td><div class="pill-group">{{ formset.empty_form.days }}</div></td>{% endif %}
                 <td class="col-action">
@@ -180,6 +181,32 @@
                 });
                 totalForms.value = rows.length;
             }
+
+            // Doppelte Namen nur markieren; der Server legt sie nicht an.
+            const ownName = "{% if attendance.user %}{{ attendance.user|display_name|escapejs }}{% else %}{{ user|display_name|escapejs }}{% endif %}";
+            const ownHint = "{% if editing_other %}Diese Person steht schon oben{% else %}Das bist du selbst, du stehst schon oben{% endif %} – wird nicht doppelt angelegt.";
+            const nameKey = (name) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("de");
+
+            function markDuplicates() {
+                const own = nameKey(ownName);
+                const seen = new Set([own]);
+                rowsContainer.querySelectorAll(".guest-row").forEach((row) => {
+                    const key = nameKey(row.querySelector('input[name$="-name"]').value);
+                    const removed = row.querySelector('input[name$="-DELETE"]:checked');
+                    const duplicate = Boolean(key) && !removed && seen.has(key);
+                    if (key && !removed) seen.add(key);
+                    row.classList.toggle("is-duplicate", duplicate);
+                    const hint = row.querySelector(".duplicate-hint");
+                    hint.hidden = !duplicate;
+                    hint.textContent = !duplicate ? "" : key === own ? ownHint
+                        : "Steht schon in der Liste – wird nicht doppelt angelegt.";
+                });
+            }
+
+            rowsContainer.addEventListener("input", markDuplicates);
+            rowsContainer.addEventListener("change", markDuplicates);
+            rowsContainer.addEventListener("click", () => setTimeout(markDuplicates));
+            markDuplicates();
 
             document.getElementById("add-guest-btn").addEventListener("click", () => {
                 const index = rowsContainer.querySelectorAll(".guest-row").length;

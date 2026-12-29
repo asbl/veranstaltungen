@@ -24,7 +24,8 @@
                 <tr class="{% if item.is_missing %}is-open{% endif %}">
                     <td><span class="item-title">{{ item.title }}</span></td>
                     <td class="col-amount">
-                        {% if item.target_quantity != None %}
+                        {% if item.not_needed_at %}brauchen wir nicht
+                        {% elif item.target_quantity != None %}
                             {% if item.remaining > 0 %}{{ item.remaining }} von {{ item.target_quantity }}{% if item.unit %} {{ item.unit }}{% endif %} offen{% else %}{{ item.target_quantity }}{% if item.unit %} {{ item.unit }}{% endif %} ✓{% endif %}
                         {% else %}–{% endif %}
                     </td>

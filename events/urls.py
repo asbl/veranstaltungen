@@ -67,6 +67,7 @@ urlpatterns = [
     path("absage/<int:decline_id>/zurueckziehen/", views.decline_cancel, name="decline_cancel"),
     path("<int:pk>/mitbringliste/neu/", views.potluck_item_create, name="potluck_item_create"),
     path("mitbringliste/<int:item_id>/bearbeiten/", views.potluck_item_edit, name="potluck_item_edit"),
+    path("mitbringliste/<int:item_id>/nicht-noetig/", views.potluck_item_not_needed, name="potluck_item_not_needed"),
     path("mitbringliste/<int:item_id>/loeschen/", views.potluck_item_delete, name="potluck_item_delete"),
     path("mitbringliste/<int:item_id>/claim/", views.potluck_claim_create, name="potluck_claim_create"),
     path("mitbringliste/<int:item_id>/claim/fuer-andere/", views.potluck_claim_create_for_other, name="potluck_claim_create_for_other"),

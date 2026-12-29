@@ -23,7 +23,7 @@
                         </thead>
                         <tbody>
                         {% for item in potluck_items %}
-                            <tr id="potluck-{{ item.pk }}" class="{% if item.target_quantity != None and item.remaining == 0 %}is-complete{% endif %}" data-name="{{ item.title|lower }}" data-owner="{% for claim in item.claims.all %}{{ claim.person_label|lower }} {% endfor %}"
+                            <tr id="potluck-{{ item.pk }}" class="{% if item.not_needed_at or item.target_quantity != None and item.remaining == 0 %}is-complete{% endif %}" data-name="{{ item.title|lower }}" data-owner="{% for claim in item.claims.all %}{{ claim.person_label|lower }} {% endfor %}"
                                 data-comment="{{ item.comment|default:''|lower }}">
                             <td>
                                 <details class="potluck-item-details">
@@ -34,7 +34,9 @@
                                         </span>
                                         <span class="potluck-summary-status">
                                             {% if item.claimed_by_me %}<span class="pill mine"><i class="fa-solid fa-check" aria-hidden="true"></i> Du bringst es mit</span>{% endif %}
-                                            {% if item.target_quantity != None %}
+                                            {% if item.not_needed_at %}
+                                                <span class="pill">Brauchen wir nicht</span>
+                                            {% elif item.target_quantity != None %}
                                                 {% if item.remaining > 0 %}
                                                     <span class="pill full">{{ item.remaining }}{% if item.unit %} {{ item.unit }}{% endif %} von {{ item.target_quantity }}{% if item.unit %} {{ item.unit }}{% endif %} noch offen</span>
                                                 {% else %}
@@ -51,15 +53,25 @@
                                         </span>
                                     </summary>
                                     <div class="potluck-item-content">
-                                    {% if not item.claims.all and item.created_by == user and may_write or can_manage %}
+                                    {% if may_write %}
                                     <div class="potluck-item-actions">
-                                        <a class="btn link" href="{% url 'events:potluck_item_edit' item.pk %}"><i class="fa-solid fa-pen"></i>{% if not item.claims.all and item.created_by == user %}bearbeiten{% else %}(Orga:) Bearbeiten{% endif %}</a>
+                                        <a class="btn link" href="{% url 'events:potluck_item_edit' item.pk %}"><i class="fa-solid fa-pen"></i>Bearbeiten</a>
+                                        <form class="inline" method="post" action="{% url 'events:potluck_item_not_needed' item.pk %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="not_needed" value="{% if item.not_needed_at %}0{% else %}1{% endif %}">
+                                            <button type="submit" class="btn link"><i class="fa-solid {% if item.not_needed_at %}fa-rotate-left{% else %}fa-ban{% endif %}"></i>{% if item.not_needed_at %}Brauchen wir doch{% else %}Brauchen wir nicht{% endif %}</button>
+                                        </form>
+                                        {% if not item.claims.all and item.created_by == user or can_manage %}
                                         <form class="inline" method="post" action="{% url 'events:potluck_item_delete' item.pk %}"
                                               onsubmit="return confirm('Achtung: Der Eintrag „{{ item.title|escapejs }}“ wird inklusive aller Zusagen unwiderruflich gelöscht. Fortfahren?');">
                                             {% csrf_token %}
                                             <button type="submit" class="btn link"><i class="fa-solid fa-trash"></i>{% if not item.claims.all and item.created_by == user %}löschen{% else %}(Orga:) Löschen{% endif %}</button>
                                         </form>
+                                        {% endif %}
                                     </div>
+                                    {% endif %}
+                                    {% if item.not_needed_at and item.not_needed_by %}
+                                        <p class="muted small">Als nicht nötig markiert von {% commitment_link item.not_needed_by event %}.</p>
                                     {% endif %}
                                     {% if item.is_variable %}
                                         <span class="muted small">({{ item.variable_quantity }}{% if item.unit %} {{ item.unit }}{% endif %} pro {{ item.variable_per_persons }} Anmeldungen)</span>
@@ -71,8 +83,8 @@
                                         {% endfor %}
                                     </div>
                                 {% endif %}
-                                {% if may_write %}<a class="btn secondary{% if item.target_quantity != None and item.remaining == 0 %} potluck-claim-complete{% endif %}" href="{% url 'events:potluck_claim_create' item.pk %}"><i class="fa-solid fa-check"></i>{% if item.target_quantity != None and item.remaining == 0 %}Zusätzlich mitbringen{% else %}Bringe ich mit{% endif %}</a>{% endif %}
-                                {% if can_manage %}<a class="btn link" href="{% url 'events:potluck_claim_create_for_other' item.pk %}"><i class="fa-solid fa-user-plus"></i>(Orga:) Für jemand anderen eintragen</a>{% endif %}
+                                {% if may_write and not item.not_needed_at %}<a class="btn secondary{% if item.target_quantity != None and item.remaining == 0 %} potluck-claim-complete{% endif %}" href="{% url 'events:potluck_claim_create' item.pk %}"><i class="fa-solid fa-check"></i>{% if item.target_quantity != None and item.remaining == 0 %}Zusätzlich mitbringen{% else %}Bringe ich mit{% endif %}</a>{% endif %}
+                                {% if can_manage and not item.not_needed_at %}<a class="btn link" href="{% url 'events:potluck_claim_create_for_other' item.pk %}"><i class="fa-solid fa-user-plus"></i>(Orga:) Für jemand anderen eintragen</a>{% endif %}
                                 {% if item.comment %}
                                     <div class="potluck-item-comment">
                                         <strong><i class="fa-solid fa-comment"></i> Kommentar</strong>

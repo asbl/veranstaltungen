@@ -2967,3 +2967,17 @@ p:has(> .hp-feld) { position: absolute; left: -10000px; }
 }
 
 form[aria-busy="true"] button[type="submit"] { opacity: 0.6; cursor: progress; }
+
+.guest-table tr.is-duplicate td {
+  background: #fff8e6;
+}
+
+.guest-table tr.is-duplicate input[type="text"] {
+  border-color: #b7791f;
+}
+
+.duplicate-hint {
+  margin: 0.35rem 0 0;
+  color: #7a4b00;
+  font-size: var(--fs-sm);
+}

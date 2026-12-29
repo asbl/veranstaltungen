@@ -538,6 +538,13 @@ class PotluckItem(models.Model):
     comment = models.TextField("Kommentar", blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="potluck_items")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Wer die Liste sehen kann, darf einen Eintrag als unnötig markieren;
+    # löschen bleibt Sache der Orga.
+    not_needed_at = models.DateTimeField("Als nicht nötig markiert", null=True, blank=True)
+    not_needed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name="Nicht nötig laut",
+    )
 
     class Meta:
         ordering = ["title"]
@@ -611,6 +618,8 @@ class PotluckItem(models.Model):
     @property
     def is_missing(self):
         """Whether this item still needs someone to bring (more of) it."""
+        if self.not_needed_at:
+            return False
         target = self.target_quantity
         if target is None:
             return self.claimed_quantity == 0

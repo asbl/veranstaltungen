@@ -118,6 +118,14 @@ MAX_RECENT_EVENT_CHANGES = 100
 CODE_SHOWN_KEY = "event_code_shown"
 
 
+def _report_duplicate_people(request, formset):
+    if formset.duplicates:
+        messages.info(
+            request,
+            "Nicht doppelt angelegt: " + ", ".join(formset.duplicates.values()) + ".",
+        )
+
+
 def _log_orga_action(request, event, description):
     """Protokolliert Planungsänderungen und stellvertretende Orga-Aktionen."""
     OrgaActionLog.objects.create(event=event, actor=request.user, description=description)
@@ -672,7 +680,7 @@ def _potluck_items(event, attending_user_ids, attendee_count, user=None):
             claim.user_is_attending = (
                 event.planning_enabled or claim.user_id is None or claim.user_id in attending_user_ids
             )
-    return sorted(event.potluck_items.all(), key=lambda item: (not item.is_missing, item.title.lower()))
+    return sorted(event.potluck_items.all(), key=lambda item: (bool(item.not_needed_at), not item.is_missing, item.title.lower()))
 
 
 def potluck_print(request, pk):
@@ -739,6 +747,7 @@ def event_detail(request, pk=None, slug=None):
             "attendances__brought_people__days",
             "declines__user__profile",
             "potluck_items__created_by__profile",
+            "potluck_items__not_needed_by__profile",
             "potluck_items__claims__user__profile",
             "slots__signups__user__profile",
             "slots__comments__author__profile",
@@ -1426,6 +1435,7 @@ def attendance_rsvp(request, pk):
                 formset.instance = attendance
                 formset.save()
                 messages.success(request, "Deine Anmeldung wurde gespeichert.")
+                _report_duplicate_people(request, formset)
                 return _event_detail_anchor(event.pk, "attendance-section")
             messages.error(
                 request,
@@ -1466,6 +1476,7 @@ def attendance_edit(request, attendance_id):
             with transaction.atomic():
                 attendance = form.save()
                 formset.save()
+                _report_duplicate_people(request, formset)
                 if not is_owner:
                     _log_orga_action(request, event, f"Anmeldung von {get_display_name(attendance.user)} bearbeitet")
             if is_owner:
@@ -1648,10 +1659,10 @@ def potluck_item_create(request, pk):
 @login_required
 def potluck_item_edit(request, item_id):
     item = get_object_or_404(PotluckItem, pk=item_id)
+    # Die Mitbringliste ist gemeinsam: Umbenennen und Mengen ändern darf jeder
+    # mit Schreibzugriff. Fremde Einträge zu ändern wird protokolliert.
     _require_event_access(request, item.event)
-    is_owner = item.created_by_id == request.user.pk and not item.claims.exists()
-    if not is_owner and not item.event.can_manage(request.user):
-        raise PermissionDenied
+    is_owner = item.created_by_id == request.user.pk
     if request.method == "POST":
         original_title = item.title
         form = PotluckItemForm(request.POST, instance=item)
@@ -1666,11 +1677,27 @@ def potluck_item_edit(request, item_id):
                     item.event,
                     f'Mitbring-Eintrag „{original_title}“ von {owner} bearbeitet',
                 )
-                messages.success(request, "Eintrag als Orga aktualisiert.")
+                messages.success(request, "Eintrag aktualisiert.")
             return _event_detail_anchor(item.event_id, f"potluck-{item.pk}")
     else:
         form = PotluckItemForm(instance=item)
     return render(request, "events/potluck_item_form.html", {"event": item.event, "form": form, "item": item})
+
+
+@login_required
+@require_POST
+def potluck_item_not_needed(request, item_id):
+    item = get_object_or_404(PotluckItem, pk=item_id)
+    _require_event_access(request, item.event)
+    not_needed = request.POST.get("not_needed") == "1"
+    item.not_needed_at = timezone.now() if not_needed else None
+    item.not_needed_by = request.user if not_needed else None
+    item.save(update_fields=["not_needed_at", "not_needed_by"])
+    messages.success(
+        request,
+        f"„{item.title}“ ist als nicht nötig markiert." if not_needed else f"„{item.title}“ wird wieder gebraucht.",
+    )
+    return _event_detail_anchor(item.event_id, f"potluck-{item.pk}")
 
 
 @login_required
@@ -1698,6 +1725,9 @@ def potluck_item_delete(request, item_id):
 def potluck_claim_create(request, item_id):
     item = get_object_or_404(PotluckItem, pk=item_id)
     _require_event_access(request, item.event)
+    if item.not_needed_at:
+        messages.info(request, f"„{item.title}“ ist als nicht nötig markiert.")
+        return _event_detail_anchor(item.event_id, f"potluck-{item.pk}")
     if item.is_variable:
         item.attendee_count = (
             item.event.attendances.count()

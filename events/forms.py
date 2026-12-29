@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.forms import inlineformset_factory
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 from .attachments import AttachmentField, validate_attachment
 from . import bgg
@@ -427,8 +428,40 @@ class BroughtPersonForm(forms.ModelForm):
             del self.fields["role"]
 
 
+def person_key(name):
+    """Namen vergleichen ohne Groß-/Kleinschreibung und Leerzeichen-Varianten."""
+    return " ".join((name or "").split()).casefold()
+
+
+class BaseBroughtPersonFormSet(forms.BaseInlineFormSet):
+    """Mitgebrachte Personen brauchen unterschiedliche Namen. Eine Zeile mit
+    dem eigenen oder einem schon genannten Namen wird nicht angelegt - als
+    wäre sie zum Löschen markiert, also auch ohne Fehlermeldungen."""
+
+    @cached_property
+    def duplicates(self):
+        """{Formular: Name} aller Zeilen, die eine Person doppelt nennen."""
+        user = self.instance.user
+        seen = {person_key(get_display_name(user)), person_key(self.instance.name)}
+        found = {}
+        for form in self.forms:
+            name = form["name"].value()
+            key = person_key(name)
+            removed = self.data.get(form.add_prefix("DELETE")) if self.is_bound else False
+            if not key or removed:
+                continue
+            if key in seen:
+                found[form] = name.strip()
+            seen.add(key)
+        return found
+
+    def _should_delete_form(self, form):
+        return form in self.duplicates or super()._should_delete_form(form)
+
+
 BroughtPersonFormSet = inlineformset_factory(
-    Attendance, BroughtPerson, form=BroughtPersonForm, extra=1, can_delete=True
+    Attendance, BroughtPerson, form=BroughtPersonForm, formset=BaseBroughtPersonFormSet,
+    extra=1, can_delete=True,
 )
 
 
