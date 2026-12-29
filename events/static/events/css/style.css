@@ -1230,7 +1230,7 @@ input[type="checkbox"], input[type="radio"] {
   letter-spacing: 0.04em;
 }
 
-.attendee-row .name-field { flex: 1 1 220px; min-width: 180px; }
+.attendee-row .name-field { flex: 1 1 100%; min-width: 0; border: 2px solid var(--color-accent); }
 .attendee-row .status-field { flex: 0 0 auto; }
 .attendee-row .days-field { flex: 1 1 auto; min-width: 0; }
 .attendee-row .invited-by-wrapper { flex: 1 1 220px; min-width: 180px; }
@@ -2980,4 +2980,86 @@ form[aria-busy="true"] button[type="submit"] { opacity: 0.6; cursor: progress; }
   margin: 0.35rem 0 0;
   color: #7a4b00;
   font-size: var(--fs-sm);
+}
+
+.self-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.self-name {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+}
+
+.self-name strong {
+  font-size: var(--fs-lg);
+}
+
+/* Fortlaufende Nummern: die angemeldete Person ist 1, Doppelte zählen nicht. */
+#guest-rows {
+  counter-reset: person 1;
+}
+
+#guest-rows .guest-row:not(.is-duplicate):not(:has(input[type="checkbox"][name$="-DELETE"]:checked)) {
+  counter-increment: person;
+}
+
+#guest-rows .guest-row td:first-child {
+  position: relative;
+  padding-left: 3rem;
+}
+
+.person-number,
+#guest-rows .guest-row td:first-child::before {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.person-number {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+#guest-rows .guest-row td:first-child::before {
+  content: counter(person);
+  position: absolute;
+  top: 0.95rem;
+  left: 0.6rem;
+  background: var(--color-bg);
+}
+
+#guest-rows .guest-row.is-duplicate td:first-child::before {
+  content: "!";
+  background: #f6e3b8;
+}
+
+.attendance-comment input {
+  width: 100%;
+}
+
+.attendance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.person-total {
+  margin: 0;
+  font-weight: 600;
+}
+
+.attendance-actions .btn {
+  margin-left: auto;
 }

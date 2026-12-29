@@ -8,19 +8,25 @@
         {% include "events/_form_error_summary.html" with formset=formset %}
 
         <h2 class="section-heading">
-            {% if editing_other %}Anmeldung von {{ attendance.display_name }} bearbeiten{% else %}Deine Anmeldung{% endif %}
+            {% if editing_other %}Anmeldung von {{ attendance.display_name }} bearbeiten{% else %}Wer kommt?{% endif %}
         </h2>
         <p class="muted">
             {% if editing_other %}
-                Der persönliche Anzeigename wird zentral im Profil dieses Accounts verwaltet.
+                <strong>{{ attendance.display_name }} steht schon auf der Liste.</strong> Der Anzeigename wird im Profil dieses Accounts verwaltet.
             {% else %}
-                Du meldest dich selbst als <strong>{{ user|display_name }}</strong> an.
+                <strong>Du stehst schon auf der Liste.</strong> Trage unten nur ein, wen du zusätzlich mitbringst.
             {% endif %}
         </p>
         <div class="attendee-row main-row">
             <div class="field name-field">
-                <span class="field-label">Angemeldete Person</span>
-                <strong>{% if attendance %}{% if editing_other %}{{ attendance.display_name }}{% else %}{{ user|display_name }}{% endif %}{% else %}{{ user|display_name }}{% endif %}</strong>
+                <div class="self-entry">
+                    <span class="person-number" aria-hidden="true">1</span>
+                    <span class="self-name">
+                        <strong>{% if editing_other %}{{ attendance.display_name }}{% else %}{{ user|display_name }}{% endif %}</strong>
+                        <span class="muted small">{% if editing_other %}Angemeldete Person{% else %}Das bist du. Deinen Namen musst du nicht eintragen.{% endif %}</span>
+                    </span>
+                    <span class="pill mine"><i class="fa-solid fa-check" aria-hidden="true"></i> Schon eingetragen</span>
+                </div>
             </div>
             {% if event.attendance_roles %}
             <div class="field status-field">
@@ -43,11 +49,6 @@
                 {{ form.invited_by.errors }}
             </div>
             {% endif %}
-            <div class="field comment-field">
-                <span class="field-label">Kommentar {% include "events/_required_badge.html" with field=form.comment %}</span>
-                {{ form.comment }}
-                {{ form.comment.errors }}
-            </div>
         </div>
 
         {% if form.is_surprise %}
@@ -70,8 +71,8 @@
         </div>
         {% endif %}
 
-        <h2 class="section-heading">Zusätzlich angemeldete Personen</h2>
-        <p class="muted">Optional: Weitere Gäste/Familienmitglieder</p>
+        <h2 class="section-heading">{% if editing_other %}Außerdem kommen mit{% else %}Außer dir kommen mit{% endif %}</h2>
+        <p class="muted">Optional: Gäste und Familienmitglieder</p>
 
         <div class="guest-section">
         {{ formset.management_form }}
@@ -122,8 +123,15 @@
         <button type="button" class="btn secondary" id="add-guest-btn"><i class="fa-solid fa-plus"></i>Weitere Person hinzufügen</button>
         </div>
 
-        <div class="form-actions">
-            <button type="submit" class="btn"><i class="fa-solid fa-floppy-disk"></i>Speichern</button>
+        <p class="form-row attendance-comment">
+            <label for="{{ form.comment.id_for_label }}">Kommentar {% include "events/_required_badge.html" with field=form.comment %}</label>
+            {{ form.comment }}
+            {{ form.comment.errors }}
+        </p>
+
+        <div class="form-actions attendance-actions">
+            <p class="person-total" id="person-total" aria-live="polite" hidden></p>
+            <button type="submit" class="btn"><i class="fa-solid fa-floppy-disk"></i><span id="submit-label">{% if attendance.pk %}Speichern{% else %}Anmelden{% endif %}</span></button>
         </div>
     </form>
 
@@ -201,6 +209,23 @@
                     hint.textContent = !duplicate ? "" : key === own ? ownHint
                         : "Steht schon in der Liste – wird nicht doppelt angelegt.";
                 });
+                showTotal(seen.size - 1);
+            }
+
+            // Zählt nur, was beim Speichern angelegt wird: ohne Doppelte und Entfernte.
+            function showTotal(others) {
+                const total = others + 1;
+                const who = "{% if editing_other %}{{ attendance.display_name|escapejs }}{% else %}du{% endif %}";
+                const summary = document.getElementById("person-total");
+                summary.hidden = false;
+                summary.textContent = total === 1 ? `Zusammen 1 Person: nur ${who}`
+                    : `Zusammen ${total} Personen: ${who} + ${others} ${others === 1 ? "weitere Person" : "weitere"}`;
+                const persons = total === 1 ? "" : `${total} Personen`;
+                document.getElementById("submit-label").textContent = {% if attendance.pk %}
+                    persons ? `Speichern (${persons})` : "Speichern";
+                {% else %}
+                    persons ? `${persons} anmelden` : "Anmelden";
+                {% endif %}
             }
 
             rowsContainer.addEventListener("input", markDuplicates);

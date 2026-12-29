@@ -115,7 +115,7 @@ class AttendanceRolesTests(TestCase):
         self.assertNotContains(page, 'name="days"')
         self.assertNotContains(page, 'name="brought_people-0-days"')
         self.assertNotContains(page, 'name="brought_people-__prefix__-days"')
-        self.assertContains(page, "Optional: Weitere Gäste/Familienmitglieder")
+        self.assertContains(page, "Optional: Gäste und Familienmitglieder")
         self.assertNotContains(page, "trägst du unten jeweils als eigene Person ein")
 
         response = self.client.post(url, {
