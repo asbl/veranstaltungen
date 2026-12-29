@@ -1,0 +1,17 @@
+<div class="card private-notice{% if not event.is_readonly %} login-hint{% endif %}" role="note">
+    <p class="private-notice-title"><i class="fa-solid fa-lock" aria-hidden="true"></i> Nicht öffentlich</p>
+    <p>
+        <strong>Du siehst Namen und Listen nur, weil auf diesem Gerät der Veranstaltungscode
+        eingegeben oder der Einladungslink geöffnet wurde.</strong>
+        Ohne Code oder Login bleiben sie verborgen.
+    </p>
+    {% if not event.is_readonly %}
+        <p>Du bist nicht eingeloggt: Du kannst stöbern, zum Zusagen und Eintragen logge dich ein.</p>
+        {% if code_login_form %}
+            <a class="btn" href="#code-login"><i class="fa-solid fa-key" aria-hidden="true"></i>Mit Code einloggen</a>
+            <a class="btn link" href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}&amp;email=1">Mit E-Mail-Adresse einloggen</a>
+        {% else %}
+            <a class="btn" href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}" aria-label="Einloggen mit deinem Konto"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Einloggen</a>
+        {% endif %}
+    {% endif %}
+</div>

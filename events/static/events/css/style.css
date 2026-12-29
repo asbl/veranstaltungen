@@ -3241,3 +3241,16 @@ main:focus {
 .draft-note { margin: 0 0 .5rem; font-weight: 600; color: var(--color-accent); }
 
 .invite-qr svg { display: block; width: min(16rem, 100%); height: auto; margin: 0 auto; }
+
+/* Deutlicher Hinweis für alle, die nur mit Veranstaltungscode hier sind. */
+.card.private-notice {
+  background: #fff4d6;
+  border: 3px solid #a65300;
+  color: #3d2600;
+}
+
+.private-notice-title {
+  margin-top: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+}

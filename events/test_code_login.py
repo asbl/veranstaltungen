@@ -98,7 +98,7 @@ class CodeLoginLinkTests(TestCase):
 
         response = c.get(f"/{self.event.pk}/")
 
-        self.assertContains(response, 'class="card login-hint"')
+        self.assertContains(response, 'class="card private-notice login-hint"')
         self.assertContains(response, 'href="#code-login"')
         self.assertContains(response, 'id="code-login"')
         self.assertContains(response, "Mit Code einloggen")

@@ -530,6 +530,20 @@ class LoginHintTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.login_hint_url(self.event))
+        self.assertContains(response, "Nicht öffentlich")
+
+    def test_finished_protected_event_still_says_it_is_private(self):
+        EventDay.objects.create(event=self.event, date=timezone.localdate() - datetime.timedelta(days=3))
+        self.event.auto_readonly = True
+        self.event.set_access_password("geheim")
+        self.event.save()
+        client = Client(SERVER_NAME="localhost")
+        client.post(f"/{self.event.pk}/", {"access_password": "geheim"})
+
+        response = client.get(f"/{self.event.pk}/")
+
+        self.assertContains(response, "Nicht öffentlich")
+        self.assertNotContains(response, "login-hint")
 
     def test_signed_in_account_sees_no_login_button(self):
         client = Client(SERVER_NAME="localhost")

@@ -2,6 +2,7 @@
 {% load static events_extras %}
 {% block title %}{{ event.title }}{% endblock %}
 {% block content %}
+    {% if not user.is_authenticated and event.has_access_password %}{% include "events/_private_notice.html" %}{% endif %}
     <h1>{{ event.title }}</h1>
     <div class="event-section-nav-shell">
         <nav class="event-section-nav" aria-label="Bereiche dieser Veranstaltung">
@@ -23,7 +24,7 @@
             {% if can_manage %}<p class="muted small">Als Orga bleiben Bearbeitung und das Aufheben des Schutzes über „Veranstaltung bearbeiten“ möglich.</p>{% endif %}
         </div>
     {% endif %}
-    {% include "events/_login_hint.html" %}
+    {% if not event.has_access_password %}{% include "events/_login_hint.html" %}{% endif %}
     {% if code_login_form %}{% include "events/_code_login_form.html" %}{% endif %}
     {% if user.is_authenticated %}
         {% if first_tracked_visit or recent_changes %}
