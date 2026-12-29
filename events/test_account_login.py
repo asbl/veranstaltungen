@@ -162,7 +162,7 @@ class PasswordLoginTests(TestCase):
     def test_login_page_offers_both_ways(self):
         response = client().get(reverse("account_login"))
         self.assertContains(response, "Code per E-Mail senden")
-        self.assertContains(response, "Mit Passwort und zweitem Faktor anmelden")
+        self.assertContains(response, "Mit Passwort und zweitem Faktor einloggen")
         self.assertContains(response, reverse("account_password_login"))
 
 
