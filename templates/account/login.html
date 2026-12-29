@@ -7,8 +7,10 @@
         Anmelden
     {% endelement %}
     {% element p %}
-        Ohne Passwort schickt dir die Seite einen Anmeldecode per E-Mail. Beim ersten Mal
-        brauchst du zusätzlich den Code der Veranstaltung, zu der du eingeladen bist.
+        Ohne Passwort schickt dir die Seite einen Anmeldecode per E-Mail.
+        {% if form.fields.event_code %}
+            Beim ersten Mal brauchst du zusätzlich den Code der Veranstaltung, zu der du eingeladen bist.
+        {% endif %}
     {% endelement %}
     {% if code_login_events %}
         <p>

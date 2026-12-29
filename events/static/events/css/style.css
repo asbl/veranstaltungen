@@ -2707,6 +2707,7 @@ section.feature > .section-heading-row {
 .planning-history li { margin-bottom: 1rem; overflow-wrap: anywhere; }
 .planning-list td { overflow-wrap: anywhere; }
 .planning-list tr[id], .games-list-item { scroll-margin-top: 5rem; }
+section.feature li[id], section.feature tr[id], section.feature div[id^="duty-"] { scroll-margin-top: 5rem; }
 .game-list-wrapper:fullscreen, .game-list-wrapper:-webkit-full-screen {
   overflow: auto;
   padding: 1rem;

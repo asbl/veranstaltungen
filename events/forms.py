@@ -176,14 +176,23 @@ class EventCodeLoginForm(forms.Form):
         help_text="Nur beim Veranstaltungscode nötig: Darunter erscheinst du in den Listen.",
     )
 
-    def __init__(self, *args, event, **kwargs):
+    def __init__(self, *args, event, unlocked=False, **kwargs):
         self.event = event
         self.shared_allowed = event.has_access_password
+        # Veranstaltungscode in dieser Sitzung schon eingegeben: Neue brauchen
+        # nur noch den Namen, das Codefeld ist für Wiederkehrer.
+        self.unlocked = unlocked and self.shared_allowed
         self.entry = None
         self.account_name = ""
         super().__init__(*args, **kwargs)
         if not self.shared_allowed:
             del self.fields["name"]
+        if self.unlocked:
+            code_field = self.fields["code"]
+            code_field.required = False
+            code_field.label = "Persönlicher Code"
+            code_field.help_text = "Nur falls du schon einen hast."
+            self.fields["name"].help_text = "Darunter erscheinst du in den Listen."
 
     def clean(self):
         from .account_auth import code_login_allowed
@@ -192,6 +201,8 @@ class EventCodeLoginForm(forms.Form):
         cleaned = super().clean()
         code = (cleaned.get("code") or "").strip()
         if not code:
+            if self.unlocked:
+                self._use_name(cleaned)
             return cleaned
         entry = match_code(self.event, code)
         if entry is not None:
@@ -213,24 +224,27 @@ class EventCodeLoginForm(forms.Form):
             self.entry = entry
             return cleaned
         if self.shared_allowed and self.event.check_access_password(code):
-            name = (cleaned.get("name") or "").strip()
-            if not name:
-                self.add_error("name", "Bitte gib deinen Namen an.")
-                return cleaned
-            if self._name_taken(name):
-                # Ohne diese Bremse entstünde bei jedem Hereinkommen mit dem
-                # gemeinsamen Code ein zweites Konto mit demselben Namen - und
-                # die Person käme nie wieder in ihren eigenen Eintrag zurück.
-                self.add_error(
-                    "name",
-                    "Diesen Namen gibt es hier schon. Wenn du das bist, melde dich mit "
-                    "deinem persönlichen Code an; wenn er weg ist, hilft die Orga. "
-                    "Sonst ergänze deinen Namen, z. B. „Ada M.“.",
-                )
-                return cleaned
-            self.account_name = name
+            self._use_name(cleaned)
             return cleaned
         raise ValidationError("Dieser Code passt nicht zu dieser Veranstaltung.")
+
+    def _use_name(self, cleaned):
+        name = (cleaned.get("name") or "").strip()
+        if not name:
+            self.add_error("name", "Bitte gib deinen Namen an.")
+            return
+        if self._name_taken(name):
+            # Ohne diese Bremse entstünde bei jedem Hereinkommen mit dem
+            # gemeinsamen Code ein zweites Konto mit demselben Namen - und
+            # die Person käme nie wieder in ihren eigenen Eintrag zurück.
+            self.add_error(
+                "name",
+                "Diesen Namen gibt es hier schon. Wenn du das bist, melde dich mit "
+                "deinem persönlichen Code an; wenn er weg ist, hilft die Orga. "
+                "Sonst ergänze deinen Namen, z. B. „Ada M.“.",
+            )
+            return
+        self.account_name = name
 
     def _name_taken(self, name):
         """Gibt es in dieser Veranstaltung schon ein Konto ohne E-Mail mit

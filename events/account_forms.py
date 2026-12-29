@@ -42,6 +42,7 @@ SIGNUP_BLOCKED_MESSAGE = (
 # Neue Anmeldungen nur auf Einladung: Wer noch zu keiner Veranstaltung gehört,
 # braucht den Code (Zugangspasswort) einer Veranstaltung.
 REMEMBER_SESSION_KEY = "remember_30_days"
+ASK_NAME_SESSION_KEY = "ask_display_name"
 REMEMBER_LABEL = "30 Tage auf diesem Gerät angemeldet bleiben"
 
 
@@ -53,6 +54,13 @@ def _event_code_field():
         # als Passwort des Kontos und bieten ihn bei der Passwort-Anmeldung an.
         widget=forms.TextInput(attrs={"autocomplete": "off", "autocapitalize": "none", "spellcheck": "false"}),
     )
+
+
+def _drop_event_code_if_unlocked(form, request):
+    """Wer in dieser Sitzung schon eine Veranstaltung freigeschaltet hat, wird
+    nicht noch einmal nach ihrem Code gefragt (siehe _has_event_code)."""
+    if request is not None and _has_event_code(request, ""):
+        del form.fields["event_code"]
 
 
 def _remember_field():
@@ -189,6 +197,10 @@ class RequestLoginCodeOrSignupForm(RequestLoginCodeForm):
     remember = _remember_field()
     hp_feld = _honeypot_field()
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _drop_event_code_if_unlocked(self, context.request)
+
     def clean_email(self):
         _reject_bots(self.data)
         email = super().clean_email()
@@ -300,6 +312,7 @@ class LoginOrSignupForm(LoginForm):
         super().__init__(*args, **kwargs)
         self.fields["remember"].label = REMEMBER_LABEL
         self.order_fields(["login", "event_code", "remember"])
+        _drop_event_code_if_unlocked(self, getattr(self, "request", None) or context.request)
 
     def _clean_without_password(self, email, phone):
         data = {name: self.data.get(name, "") for name in (HONEYPOT_FIELD, "event_code", "remember")}

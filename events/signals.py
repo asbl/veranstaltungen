@@ -1,10 +1,11 @@
+from allauth.account.signals import user_logged_in as account_logged_in
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.signals import user_logged_in
 from django.db import transaction
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
-from .account_forms import REMEMBER_SESSION_KEY
+from .account_forms import ASK_NAME_SESSION_KEY, REMEMBER_SESSION_KEY
 from .models import ListAttachment
 
 
@@ -16,6 +17,15 @@ def apply_remember_choice(sender, request, user, **kwargs):
         return
     remember = request.session.pop(REMEMBER_SESSION_KEY, False)
     request.session.set_expiry(settings.REMEMBER_LOGIN_SECONDS if remember else 0)
+
+
+@receiver(account_logged_in)
+def ask_for_display_name(sender, request, user, **kwargs):
+    """Nur bei der Anmeldung über allauth (Code per E-Mail); siehe
+    AskDisplayNameMiddleware."""
+    profile = getattr(user, "profile", None)
+    if not (profile and profile.display_name) and not user.get_full_name():
+        request.session[ASK_NAME_SESSION_KEY] = True
 
 
 @receiver(pre_save, sender=get_user_model())

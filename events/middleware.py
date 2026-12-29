@@ -7,6 +7,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 
 from events import account_auth
+from events.account_forms import ASK_NAME_SESSION_KEY
 from events.app_log import request_info
 
 audit_logger = logging.getLogger("events.audit")
@@ -167,6 +168,61 @@ class RestartLoginMiddleware:
         if stage is not None and stage.key == LoginByCodeStage.key:
             clear_login(request)
         return None
+
+
+class ActionLoginMiddleware:
+    """Eine Aktion ohne Konto führt zur sauberen Anmeldeseite.
+
+    Die Knöpfe schicken ihr Formular an ``/accounts/login/?next=...`` (siehe
+    action_url). Ohne Umleitung zeigt die Anmeldemaske dafür „Pflichtfeld“-
+    Fehler, und die Code-Anmeldung (CodeLoginRedirectMiddleware) greift nicht.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        match = getattr(request, "resolver_match", None)
+        if (
+            request.method != "POST"
+            or not match
+            or match.url_name != "account_login"
+            or "login" in request.POST
+            or "next" not in request.GET
+        ):
+            return None
+        return redirect(request.get_full_path())
+
+
+class AskDisplayNameMiddleware:
+    """Fragt nach der ersten Anmeldung einmal nach dem Anzeigenamen.
+
+    Sonst stünde der aus der E-Mail-Adresse gebildete Benutzername in den
+    Listen. Gefragt wird höchstens einmal je Anmeldung, nichts wird gesperrt.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        match = getattr(request, "resolver_match", None)
+        # Nur beim Aufruf einer Seite, nicht bei Formularen, Dateien oder Abfragen.
+        if (
+            request.method != "GET"
+            or not request.user.is_authenticated
+            or not match
+            or match.namespace != "events"
+            or "text/html" not in request.headers.get("Accept", "")
+            or not request.session.pop(ASK_NAME_SESSION_KEY, False)
+        ):
+            return None
+        return redirect(f"{reverse('account_display_name')}?{urlencode({'next': request.get_full_path()})}")
 
 
 class EventAccessMiddleware:

@@ -32,6 +32,7 @@ urlpatterns = [
     path("accounts/anmelden/", account_views.password_login, name="account_password_login"),
     path("accounts/2fa/", account_views.second_factor_verify, name="account_second_factor"),
     path("konto/", account_views.account_settings, name="account_settings"),
+    path("konto/name/", account_views.display_name, name="account_display_name"),
     path("accounts/password/reset/", _passwordless_notice),
     path("accounts/password/change/", _passwordless_notice),
     path("accounts/password/set/", _passwordless_notice),

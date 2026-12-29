@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Dein Name{% endblock %}
+{% block content %}
+    <h1>Wie heißt du?</h1>
+    <form method="post" class="card" data-submit-once>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        {% if error %}<ul class="errorlist"><li>{{ error }}</li></ul>{% endif %}
+        <div class="form-row">
+            <label for="display_name">Dein Name</label>
+            <input type="text" id="display_name" name="display_name" value="{{ name }}" maxlength="200" autocomplete="name" autofocus required>
+            <span class="muted small">Unter diesem Namen erscheinst du in den Listen. Du kannst ihn später ändern.</span>
+        </div>
+        <button type="submit" class="btn"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Speichern und weiter</button>
+        <a class="btn link" href="{{ next_url }}">Später</a>
+    </form>
+{% endblock %}

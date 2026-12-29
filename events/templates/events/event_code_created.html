@@ -22,7 +22,7 @@
             danach erzeugt die Orga einen neuen. Geht er vorher verloren, gilt dasselbe.
         </p>
         <p>
-            <a class="btn" href="{% url 'events:event_detail' event.pk %}"><i class="fa-solid fa-arrow-right"></i>Weiter zur Veranstaltung</a>
+            <a class="btn" href="{{ target }}"><i class="fa-solid fa-arrow-right"></i>Weiter zur Veranstaltung</a>
             {% if back_to_codes %}
                 <a class="btn secondary" href="{% url 'events:event_login_codes' event.pk %}">Zurück zu den Zugangscodes</a>
             {% endif %}

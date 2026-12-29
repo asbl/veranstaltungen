@@ -1,0 +1,6 @@
+{{ code_login_form.code.errors }}
+<div class="form-row">
+    <label for="{{ code_login_form.code.id_for_label }}">{{ code_login_form.code.label }} {% include "events/_required_badge.html" with field=code_login_form.code %}</label>
+    {{ code_login_form.code }}
+    {% if code_login_form.code.help_text %}<span class="muted small">{{ code_login_form.code.help_text }}</span>{% endif %}
+</div>

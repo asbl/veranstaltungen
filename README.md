@@ -104,6 +104,17 @@ zweiter Faktor gelten. Die Anmeldung mit Passwort läuft über
 abgefragt und gilt auch für den Django-Admin. Details, Grenzen und Sperren
 stehen in [docs/passwort-und-zweiter-faktor.md](docs/passwort-und-zweiter-faktor.md).
 
+## Freischaltung, Rückweg und Anzeigename
+
+Wer das Zugangspasswort eingegeben hat, wird in derselben Sitzung nicht noch
+einmal danach gefragt, auch nicht beim Anmelden. Die Freischaltung liegt in der
+Sitzung, gilt höchstens 30 Tage (`EVENT_ACCESS_TTL`) und verfällt, sobald sich
+das Passwort ändert. Angemeldete mit Zusage oder Absage kommen ohne Passwort in
+ihre Veranstaltung, auch auf einem anderen Gerät und nach einem Passwortwechsel.
+Nach der Anmeldung aus einer Liste heraus steht man wieder beim selben Eintrag.
+Wer noch keinen Namen hinterlegt hat, wird nach der Anmeldung per E-Mail-Code
+einmal danach gefragt (`/konto/name/`).
+
 ## Anmeldung nur mit Code (ohne E-Mail)
 
 Pro Veranstaltung lässt sich unter „Weitere Optionen“ die **Anmeldung nur mit

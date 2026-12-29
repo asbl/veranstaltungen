@@ -95,12 +95,17 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     # Neue Code-Anfrage verwirft eine offene (Tippfehler in der Adresse).
     "events.middleware.RestartLoginMiddleware",
+    # Eine Aktion ohne Konto führt zur sauberen Anmeldeseite (vor der
+    # Code-Umleitung, die nur Seitenaufrufe betrachtet).
+    "events.middleware.ActionLoginMiddleware",
     # Anmeldung einer „nur mit Code“-Veranstaltung führt zum Code-Formular
     # statt zur Adressmaske.
     "events.middleware.CodeLoginRedirectMiddleware",
     # Nach der Authentifizierung: Konten mit zweitem Faktor kommen ohne
     # Code-Eingabe an keiner Seite vorbei (auch nicht am Django-Admin).
     "events.middleware.SecondFactorMiddleware",
+    # Erst nach dem zweiten Faktor: einmalige Frage nach dem Anzeigenamen.
+    "events.middleware.AskDisplayNameMiddleware",
     "events.middleware.RequestAuditMiddleware",
     # Fehlende Freischaltung führt zur Zugangsseite statt zu „403“.
     "events.middleware.EventAccessMiddleware",

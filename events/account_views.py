@@ -42,6 +42,27 @@ def safe_next(request, default="/"):
     return default
 
 
+@login_required
+def display_name(request):
+    """Einmalige Frage nach dem Namen, unter dem jemand in den Listen steht."""
+    next_url = safe_next(request)
+    name = ""
+    error = ""
+    if request.method == "POST":
+        name = request.POST.get("display_name", "").strip()[:200]
+        if name:
+            profile = account_auth.ensure_profile(request.user)
+            profile.display_name = name
+            profile.save(update_fields=["display_name"])
+            return redirect(next_url)
+        error = "Bitte gib einen Namen an."
+    return render(
+        request,
+        "events/account_display_name.html",
+        {"next_url": next_url, "name": name, "error": error},
+    )
+
+
 def _verify_url(next_url):
     return reverse("account_second_factor") + "?" + urlencode({NEXT_FIELD: next_url})
 

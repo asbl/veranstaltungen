@@ -1,0 +1,8 @@
+{% if code_login_form.name %}
+    {{ code_login_form.name.errors }}
+    <div class="form-row">
+        <label for="{{ code_login_form.name.id_for_label }}">{{ code_login_form.name.label }}</label>
+        {{ code_login_form.name }}
+        {% if code_login_form.name.help_text %}<span class="muted small">{{ code_login_form.name.help_text }}</span>{% endif %}
+    </div>
+{% endif %}

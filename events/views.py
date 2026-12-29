@@ -1,7 +1,7 @@
 import hashlib
 import itertools
 import re
-import secrets
+import time
 from datetime import date
 from urllib.parse import quote
 
@@ -109,7 +109,8 @@ from .clone import clone_event
 from .notifications import queue_idea_comment_notifications
 
 
-EVENT_ACCESS_TTL = getattr(settings, "EVENT_ACCESS_TTL", 60 * 60 * 24)
+EVENT_ACCESS_TTL = getattr(settings, "EVENT_ACCESS_TTL", settings.REMEMBER_LOGIN_SECONDS)
+EVENT_ACCESS_SESSION_KEY = "event_unlocks"
 EVENT_ACCESS_MAX_ATTEMPTS = getattr(settings, "EVENT_ACCESS_MAX_ATTEMPTS", 5)
 EVENT_ACCESS_ATTEMPT_WINDOW = getattr(settings, "EVENT_ACCESS_ATTEMPT_WINDOW", 60 * 15)
 MAX_RECENT_EVENT_CHANGES = 100
@@ -385,29 +386,9 @@ def event_list(request):
     )
 
 
-def _event_access_token(request):
-    """Stabiler, selbst vergebener Session-Anker für die Freischaltung.
-
-    request.session.session_key ist dafür ungeeignet: django.contrib.auth.login()
-    ruft beim Anmelden cycle_key() auf und vergibt damit eine neue Session-ID
-    (Schutz vor Session-Fixation), behält aber die Session-Daten bei. Wird also
-    zwischen "Passwort eingeben" und "per E-Mail-Code einloggen" (z.B. um sich
-    anzumelden) der Session-Key gewechselt, ginge eine an den alten Key
-    gebundene Freischaltung sonst verloren und die nächste geschützte Aktion
-    würde fälschlich mit 403 abgelehnt."""
-    token = request.session.get("event_access_token")
-    if not token:
-        token = secrets.token_hex(16)
-        request.session["event_access_token"] = token
-    return token
-
-
-def _event_access_cache_key(request, event):
-    """Freischaltung ist an die Session gebunden, nicht an den Nutzer - das
-    Passwort dient nur als Zugangsschutz für die Veranstaltungsseite, nicht
-    als personenbezogenes Login."""
-    password_version = hashlib.sha256(event.access_password_hash.encode()).hexdigest()[:16]
-    return f"event-access:{event.pk}:{password_version}:{_event_access_token(request)}"
+def _event_password_version(event):
+    """Ändert sich das Zugangspasswort, verfällt die Freischaltung."""
+    return hashlib.sha256(event.access_password_hash.encode()).hexdigest()[:16]
 
 
 def _event_access_attempt_key(request, event, kind="password"):
@@ -458,17 +439,38 @@ def has_event_access(request, event):
     # event_access_code_request und Event.allow_known_persons_signup).
     if event.allow_known_persons_signup and is_known_person(request.user):
         return True
-    return bool(cache.get(_event_access_cache_key(request, event)))
+    if has_unlocked_event(request, event):
+        return True
+    # Wer zugesagt oder abgesagt hat, war schon einmal drin und braucht das
+    # Zugangspasswort nicht erneut - auch auf einem anderen Gerät.
+    return _has_replied(request.user, event)
 
 
 def has_unlocked_event(request, event):
-    """Wurde in dieser Sitzung das Zugangspasswort der Veranstaltung eingegeben?"""
-    return bool(cache.get(_event_access_cache_key(request, event)))
+    """Wurde in dieser Sitzung das Zugangspasswort der Veranstaltung eingegeben?
+
+    Die Freischaltung liegt in der Sitzung, nicht im Cache: Der hat eine
+    Obergrenze an Einträgen und überlebt nicht jede Aktualisierung. login()
+    behält die Sitzungsdaten, der Logout verwirft sie."""
+    stored = request.session.get(EVENT_ACCESS_SESSION_KEY, {}).get(str(event.pk))
+    if not stored:
+        return False
+    version, expires_at = stored
+    return version == _event_password_version(event) and expires_at > time.time()
 
 
 def grant_event_access(request, event):
-    cache.set(_event_access_cache_key(request, event), True, timeout=EVENT_ACCESS_TTL)
+    unlocks = dict(request.session.get(EVENT_ACCESS_SESSION_KEY, {}))
+    unlocks[str(event.pk)] = [_event_password_version(event), time.time() + EVENT_ACCESS_TTL]
+    request.session[EVENT_ACCESS_SESSION_KEY] = unlocks
     _clear_event_access_attempts(request, event)
+
+
+def _has_replied(user, event):
+    """Zusage oder Absage zu dieser Veranstaltung."""
+    if not user.is_authenticated:
+        return False
+    return event.attendances.filter(user=user).exists() or event.declines.filter(user=user).exists()
 
 
 def _require_event_access(request, event):
@@ -626,6 +628,10 @@ def _duty_groups(event, user=None):
     return groups
 
 
+def _code_login_form(request, event, data=None):
+    return EventCodeLoginForm(data, event=event, unlocked=has_unlocked_event(request, event))
+
+
 def _render_event_password(request, event, status=None, code_login_form=None, code_form=None):
     """Zugangsseite: das bisherige Passwort-Freischalten und - je nach
     Einstellung - die Anmeldung per E-Mail-Code („Bekannte Personen dürfen
@@ -636,7 +642,7 @@ def _render_event_password(request, event, status=None, code_login_form=None, co
     if code_form is not None or event.allow_known_persons_signup:
         context["code_form"] = code_form or EventAccessLoginCodeForm()
     if event.allow_code_login:
-        context["code_login_form"] = code_login_form or EventCodeLoginForm(event=event)
+        context["code_login_form"] = code_login_form or _code_login_form(request, event)
     if status is not None:
         return render(request, "events/event_password.html", context, status=status)
     return render(request, "events/event_password.html", context)
@@ -929,7 +935,7 @@ def event_detail(request, pk=None, slug=None):
         # Wer die Veranstaltung schon freigeschaltet hat, aber nicht angemeldet
         # ist, kommt hier mit Code hinein (siehe Event.allow_code_login).
         "code_login_form": (
-            EventCodeLoginForm(event=event)
+            _code_login_form(request, event)
             if event.allow_code_login and not request.user.is_authenticated
             else None
         ),
@@ -1014,7 +1020,7 @@ def event_code_login(request, pk):
         if has_event_access(request, event):
             return redirect("events:event_detail", pk=event.pk)
         return _render_event_password(request, event, status=429)
-    form = EventCodeLoginForm(request.POST, event=event)
+    form = _code_login_form(request, event, request.POST)
     if not form.is_valid():
         # Nur ein falscher oder unbekannter Code zählt als Fehlversuch. Wer den
         # richtigen Code eingibt und nur am Namen scheitert, hat nichts geraten.
@@ -1053,11 +1059,13 @@ def event_code_login(request, pk):
     grant_event_access(request, event)
     _clear_event_access_attempts(request, event, "code")
     messages.success(request, f"Du bist als {get_display_name(user)} angemeldet.")
-    _remember_shown_code(request, event=event, user=user, code=code, first_login=True)
+    _remember_shown_code(
+        request, event=event, user=user, code=code, first_login=True, target=take_target(request, event)
+    )
     return redirect("events:event_code_created", pk=event.pk)
 
 
-def _remember_shown_code(request, *, event, user, code, first_login=False, back_to_codes=False):
+def _remember_shown_code(request, *, event, user, code, first_login=False, back_to_codes=False, target=""):
     """Hält den Klartext für genau eine Anzeige in der Sitzung.
 
     Die Seite, die den Code zeigt, wird danach per GET aufgerufen: Ein
@@ -1070,6 +1078,7 @@ def _remember_shown_code(request, *, event, user, code, first_login=False, back_
         "code": code,
         "first_login": first_login,
         "back_to_codes": back_to_codes,
+        "target": target,
     }
 
 
@@ -1095,6 +1104,7 @@ def event_code_created(request, pk):
             "person": person,
             "first_login": bool(payload.get("first_login")),
             "back_to_codes": bool(payload.get("back_to_codes")),
+            "target": payload.get("target") or event.get_absolute_url(),
             "expires_at": entry.expires_at if entry else None,
         },
     )
@@ -1537,6 +1547,9 @@ def attendance_cancel(request, attendance_id):
     event_pk = event.pk
     with transaction.atomic():
         attendance.delete()
+        if is_owner:
+            # Zurückziehen soll nicht vor die Passwortseite führen.
+            grant_event_access(request, event)
         removed = _cleanup_attendee_commitments(event, attendee, attendance.is_surprise)
         if not is_owner:
             _log_orga_action(request, event, f"Anmeldung von {attendee_name} gelöscht")
@@ -1631,6 +1644,7 @@ def decline_cancel(request, decline_id):
     event_pk = event.pk
     decline.delete()
     if is_owner:
+        grant_event_access(request, event)
         messages.success(request, "Absage zurückgezogen.")
     else:
         _log_orga_action(request, event, f"Absage von {get_display_name(declined_user)} gelöscht")
