@@ -615,8 +615,6 @@ class PotluckRemainingTests(TestCase):
         self.user = User.objects.create(username="alice", email="alice@example.com")
         self.other = User.objects.create(username="bob", email="bob@example.com")
         self.event = Event.objects.create(title="Testevent", created_by=self.user)
-        # Claims von Nutzern ohne Anwesenheit zählen laut PotluckItem.claimed_quantity
-        # nicht mit, daher müssen beide hier als teilnehmend markiert werden.
         Attendance.objects.create(event=self.event, user=self.user)
         Attendance.objects.create(event=self.event, user=self.other)
 
@@ -2902,7 +2900,7 @@ class PotluckListPresentationTests(TestCase):
         self.assertNotContains(response, "Niemand bringt es mit")
         self.assertContains(response, '<span class="pill success">1 Person bringt es mit</span>', html=True)
 
-    def test_claimed_badge_pluralizes_and_counts_only_attendees(self):
+    def test_claimed_badge_pluralizes_and_counts_every_claim(self):
         second = User.objects.create(username="second", email="second@example.com")
         absent = User.objects.create(username="absent", email="absent@example.com")
         item = PotluckItem.objects.create(event=self.event, title="Salat", created_by=self.user)
@@ -2914,16 +2912,16 @@ class PotluckListPresentationTests(TestCase):
 
         response = self.client.get(f"/{self.event.pk}/")
 
-        self.assertContains(response, '<span class="pill success">2 Personen bringen es mit</span>', html=True)
-        self.assertNotContains(response, "3 Personen bringen es mit")
+        self.assertContains(response, '<span class="pill success">3 Personen bringen es mit</span>', html=True)
 
-    def test_claim_by_non_attendee_does_not_hide_unclaimed_badge(self):
-        item = PotluckItem.objects.create(event=self.event, title="Salat", created_by=self.user)
+    def test_claim_by_non_attendee_counts_and_is_marked(self):
+        item = PotluckItem.objects.create(event=self.event, title="Salat", needed_quantity=3, created_by=self.user)
         PotluckClaim.objects.create(item=item, user=self.user, quantity=1)
 
         response = self.client.get(f"/{self.event.pk}/")
 
-        self.assertContains(response, '<span class="pill danger">Niemand bringt es mit</span>', html=True)
+        self.assertContains(response, "2 von 3 noch offen")
+        self.assertContains(response, "nicht angemeldet")
 
     def test_variable_quantity_with_no_attendees_is_not_shown_as_unspecified(self):
         PotluckItem.objects.create(

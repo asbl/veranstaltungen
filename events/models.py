@@ -590,44 +590,16 @@ class PotluckItem(models.Model):
 
     @property
     def claimed_quantity(self):
-        """Claims from people who are no longer attending don't count -
-        otherwise an item looks "covered" while nobody will actually bring
-        it. Reuses the `user_is_attending` flag event_detail's view already
-        precomputes per claim (no extra query); falls back to a live check
-        when that isn't available (e.g. from the Django admin)."""
-        claims = list(self.claims.all())
-        if not claims:
-            return 0
-        if self.event.planning_enabled:
-            return sum(claim.quantity for claim in claims)
-        if all(hasattr(c, "user_is_attending") for c in claims):
-            return sum(claim.quantity for claim in claims if claim.user_is_attending)
-        attending_ids = set(
-            Attendance.objects.filter(
-                event_id=self.event_id, user_id__in=[c.user_id for c in claims]
-            ).values_list("user_id", flat=True)
-        )
-        # Zusagen ohne Konto hat die Orga eingetragen - sie zählen immer.
-        attending_ids.add(None)
-        return sum(claim.quantity for claim in claims if claim.user_id in attending_ids)
+        """Every claim counts, also from people who have not registered:
+        someone who said they bring it must not be asked for it again.
+        Cancelling the attendance deletes the claims anyway; the list marks
+        the others as "nicht angemeldet"."""
+        return sum(claim.quantity for claim in self.claims.all())
 
     @property
     def claimed_person_count(self):
-        """Number of attending people who currently promise to bring this item."""
-        claims = list(self.claims.all())
-        if not claims:
-            return 0
-        if self.event.planning_enabled:
-            return len(claims)
-        if all(hasattr(claim, "user_is_attending") for claim in claims):
-            return sum(1 for claim in claims if claim.user_is_attending)
-        attending_ids = set(
-            Attendance.objects.filter(
-                event_id=self.event_id, user_id__in=[claim.user_id for claim in claims]
-            ).values_list("user_id", flat=True)
-        )
-        attending_ids.add(None)
-        return sum(1 for claim in claims if claim.user_id in attending_ids)
+        """Number of people who currently promise to bring this item."""
+        return len(self.claims.all())
 
     @property
     def remaining(self):
