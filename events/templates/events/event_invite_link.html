@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Einladungslink{% endblock %}
+{% block content %}
+    <h1>„{{ event.title }}“: Einladungslink</h1>
+    <p><a class="btn link" href="{% url 'events:event_detail' event.pk %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>Zurück zur Veranstaltung</a></p>
+    {% if link %}
+        <div class="card">
+            <p>Wer diesen Link öffnet oder den QR-Code scannt, kommt ohne Veranstaltungscode hinein.
+               Gib ihn deshalb nur an Eingeladene weiter. Änderst du den Veranstaltungscode, gilt der Link nicht mehr.</p>
+            <div class="form-row">
+                <label for="invite-link">Link zum Kopieren</label>
+                <input type="text" id="invite-link" value="{{ link }}" readonly onfocus="this.select()">
+            </div>
+            <div class="invite-qr">{{ qr }}</div>
+        </div>
+    {% else %}
+        <p class="muted">Diese Veranstaltung hat keinen Veranstaltungscode und braucht deshalb keinen Einladungslink.</p>
+    {% endif %}
+{% endblock %}

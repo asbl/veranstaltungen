@@ -126,6 +126,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "events.context_processors.site_settings",
                 "events.context_processors.code_login_events",
+                "events.context_processors.login_purpose",
             ],
         },
     },

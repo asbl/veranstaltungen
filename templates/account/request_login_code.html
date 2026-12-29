@@ -2,6 +2,7 @@
 {% block head_title %}Code per E-Mail anfordern{% endblock head_title %}
 {% block content %}
     <h1>Code per E-Mail anfordern</h1>
+    {% if login_purpose %}<p class="login-purpose"><strong>{{ login_purpose }}</strong></p>{% endif %}
     <p>
         Nach dem Absenden erscheint das Feld für den Code mit dem Knopf „Einloggen“.
         Warst du schon dort und siehst jetzt diese Seite, ist der alte Code abgelaufen:

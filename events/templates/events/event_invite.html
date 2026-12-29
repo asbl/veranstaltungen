@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Einladung{% endblock %}
+{% block content %}
+    <h1>{{ event.title }}</h1>
+    <div class="card">
+        {% if invalid %}
+            <p role="alert">Dieser Einladungslink gilt nicht mehr. Frage das Orga-Team nach einem neuen Link oder dem Veranstaltungscode.</p>
+        {% else %}
+            <p>Du bist eingeladen.</p>
+            <form method="post" id="invite-form">
+                {% csrf_token %}
+                <input type="hidden" name="token" id="invite-token">
+                <button type="submit" class="btn" id="invite-open" hidden><i class="fa-solid fa-unlock" aria-hidden="true"></i>Veranstaltung öffnen</button>
+            </form>
+            <p class="muted" id="invite-incomplete">Passiert nichts? Dann ist der Link unvollständig oder JavaScript ausgeschaltet.</p>
+        {% endif %}
+        <a class="btn link" href="{% url 'events:event_detail' event.pk %}">Stattdessen den Veranstaltungscode eingeben</a>
+    </div>
+    <script src="{% static 'events/js/invite.js' %}"></script>
+{% endblock %}

@@ -1,5 +1,6 @@
 from django.utils.functional import SimpleLazyObject
 
+from .login_purpose import login_purpose as _login_purpose
 from .models import Event, SiteSettings
 
 
@@ -19,3 +20,8 @@ def code_login_events(request):
             ]
         )
     }
+
+
+def login_purpose(request):
+    """Wofür gerade eingeloggt wird (Login- und Code-Seite)."""
+    return {"login_purpose": SimpleLazyObject(lambda: _login_purpose(request))}

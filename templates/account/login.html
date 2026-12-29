@@ -6,6 +6,7 @@
     {% element h1 %}
         Einloggen
     {% endelement %}
+    {% if login_purpose %}<p class="login-purpose"><strong>{{ login_purpose }}</strong></p>{% endif %}
     {% element p %}
         Ohne Passwort schickt dir die Seite einen Code per E-Mail.
         {% if form.fields.event_code %}
@@ -40,7 +41,18 @@
     {% element p %}
         Nur wenn du in deinen Einstellungen selbst ein Passwort festgelegt hast:
     {% endelement %}
+    {% firstof request.POST.next request.GET.next as next_target %}
+    {% if next_target %}
+        {% with query=next_target|urlencode:"" %}
+            {% with target=password_login_url|add:"?next="|add:query %}
+                {% element button href=target tags="prominent,login,outline,primary" %}
+                    Mit Passwort und zweitem Faktor einloggen
+                {% endelement %}
+            {% endwith %}
+        {% endwith %}
+    {% else %}
     {% element button href=password_login_url tags="prominent,login,outline,primary" %}
         Mit Passwort und zweitem Faktor einloggen
     {% endelement %}
+    {% endif %}
 {% endblock content %}

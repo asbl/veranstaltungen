@@ -2,6 +2,7 @@
 {% block head_title %}Code aus der E-Mail eingeben{% endblock head_title %}
 {% block content %}
     <h1>Code aus der E-Mail eingeben</h1>
+    {% if login_purpose %}<p class="login-purpose"><strong>{{ login_purpose }}</strong></p>{% endif %}
     <p>Gib den Code aus der Mail an <strong>{{ email }}</strong> ein.</p>
     <form method="post" class="card" data-submit-once action="{% url 'account_confirm_login_code' %}">
         {% csrf_token %}

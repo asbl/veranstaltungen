@@ -35,6 +35,8 @@ urlpatterns = [
     path("<int:pk>/", views.event_detail, name="event_detail"),
     path("<int:pk>/zugang/anmeldecode/", views.event_access_code_request, name="event_access_code_request"),
     path("<int:pk>/zugang/code/", views.event_code_login, name="event_code_login"),
+    path("<int:pk>/einladung/", views.event_invite, name="event_invite"),
+    path("<int:pk>/einladung/link/", views.event_invite_link, name="event_invite_link"),
     path("<int:pk>/zugangscode/", views.event_code_created, name="event_code_created"),
     path("<int:pk>/zugangscodes/", views.event_login_codes, name="event_login_codes"),
     path(

@@ -30,6 +30,7 @@ from . import bgg
 from . import translations
 from .account_forms import EventAccessLoginCodeForm, initiate_login_code
 from . import code_login
+from . import invite
 from .game_recommendations import MAX_PER_GROUP, game_recommendations
 from .planning import duty_schedules, todo_groups
 from .qr import qr_svg
@@ -403,11 +404,6 @@ def event_list(request):
     )
 
 
-def _event_password_version(event):
-    """Ändert sich das Zugangspasswort, verfällt die Freischaltung."""
-    return hashlib.sha256(event.access_password_hash.encode()).hexdigest()[:16]
-
-
 def _event_access_attempt_key(request, event, kind="password"):
     """Return a privacy-preserving rate-limit key for this client and event.
 
@@ -473,12 +469,12 @@ def has_unlocked_event(request, event):
     if not stored:
         return False
     version, expires_at = stored
-    return version == _event_password_version(event) and expires_at > time.time()
+    return version == invite.password_version(event) and expires_at > time.time()
 
 
 def grant_event_access(request, event):
     unlocks = dict(request.session.get(EVENT_ACCESS_SESSION_KEY, {}))
-    unlocks[str(event.pk)] = [_event_password_version(event), time.time() + EVENT_ACCESS_TTL]
+    unlocks[str(event.pk)] = [invite.password_version(event), time.time() + EVENT_ACCESS_TTL]
     request.session[EVENT_ACCESS_SESSION_KEY] = unlocks
     _clear_event_access_attempts(request, event)
 
@@ -643,6 +639,34 @@ def _duty_groups(event, user=None):
         slots.sort(key=lambda slot: slot["sort"])
         groups.append((category, label, slots))
     return groups
+
+
+def event_invite(request, pk):
+    """Ziel des Einladungslinks (siehe events/invite.py)."""
+    event = get_object_or_404(Event, pk=pk)
+    if not event.has_access_password:
+        return redirect(event.get_absolute_url())
+    invalid = False
+    if request.method == "POST":
+        if invite.token_matches(event, request.POST.get("token", "")):
+            grant_event_access(request, event)
+            return redirect(take_target(request, event))
+        invalid = True
+    return render(request, "events/event_invite.html", {"event": event, "invalid": invalid})
+
+
+@login_required
+def event_invite_link(request, pk):
+    """Orga-Seite mit Einladungslink und QR-Code."""
+    event = get_object_or_404(Event, pk=pk)
+    if not event.can_manage(request.user):
+        raise PermissionDenied
+    link = invite.invite_url(request, event) if event.has_access_password else ""
+    return render(
+        request,
+        "events/event_invite_link.html",
+        {"event": event, "link": link, "qr": qr_svg(link, label="Einladungslink") if link else ""},
+    )
 
 
 def _code_login_form(request, event, data=None):

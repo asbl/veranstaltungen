@@ -43,7 +43,10 @@ SIGNUP_BLOCKED_MESSAGE = (
 # braucht den Code (Zugangspasswort) einer Veranstaltung.
 REMEMBER_SESSION_KEY = "remember_30_days"
 ASK_NAME_SESSION_KEY = "ask_display_name"
-REMEMBER_LABEL = "30 Tage auf diesem Gerät angemeldet bleiben"
+REMEMBER_LABEL = "30 Tage auf diesem Gerät eingeloggt bleiben"
+# Beim Code per E-Mail vorausgewählt: Sonst braucht man nach jedem Schließen des
+# Browsers eine neue Mail.
+REMEMBER_PRESELECTED_LABEL = f"{REMEMBER_LABEL} (auf fremden Geräten abwählen)"
 
 
 def _event_code_field():
@@ -63,8 +66,11 @@ def _drop_event_code_if_unlocked(form, request):
         del form.fields["event_code"]
 
 
-def _remember_field():
-    return forms.BooleanField(label=REMEMBER_LABEL, required=False)
+def _remember_field(preselected=False):
+    return forms.BooleanField(
+        label=REMEMBER_PRESELECTED_LABEL if preselected else REMEMBER_LABEL,
+        required=False, initial=preselected,
+    )
 
 
 def _is_invited(user):
@@ -194,7 +200,7 @@ class RequestLoginCodeOrSignupForm(RequestLoginCodeForm):
     """
 
     event_code = _event_code_field()
-    remember = _remember_field()
+    remember = _remember_field(preselected=True)
     hp_feld = _honeypot_field()
 
     def __init__(self, *args, **kwargs):
@@ -261,7 +267,7 @@ class EventAccessLoginCodeForm(RequestLoginCodeForm):
     lassen (siehe ACCOUNT_PREVENT_ENUMERATION); übernimmt zusätzlich allauths
     Rate-Limit für Code-Anfragen („request_login_code“ je E-Mail und IP)."""
 
-    remember = _remember_field()
+    remember = _remember_field(preselected=True)
 
     def clean(self):
         cleaned = super().clean()
@@ -310,7 +316,8 @@ class LoginOrSignupForm(LoginForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["remember"].label = REMEMBER_LABEL
+        self.fields["remember"].label = REMEMBER_PRESELECTED_LABEL
+        self.fields["remember"].initial = True
         self.order_fields(["login", "event_code", "remember"])
         _drop_event_code_if_unlocked(self, getattr(self, "request", None) or context.request)
 

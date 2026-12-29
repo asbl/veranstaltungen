@@ -3239,3 +3239,5 @@ main:focus {
 }
 
 .draft-note { margin: 0 0 .5rem; font-weight: 600; color: var(--color-accent); }
+
+.invite-qr svg { display: block; width: min(16rem, 100%); height: auto; margin: 0 auto; }

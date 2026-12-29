@@ -59,6 +59,9 @@
         {% if perms.events.add_event %}
             <a class="btn link" href="{% url 'events:event_clone' event.pk %}"><i class="fa-solid fa-clone"></i>(Orga:) Veranstaltung klonen</a>
         {% endif %}
+        {% if event.has_access_password %}
+            <a class="btn link" href="{% url 'events:event_invite_link' event.pk %}"><i class="fa-solid fa-qrcode" aria-hidden="true"></i>(Orga:) Einladungslink</a>
+        {% endif %}
         {% if event.allow_code_login %}
             <a class="btn link" href="{% url 'events:event_login_codes' event.pk %}"><i class="fa-solid fa-key"></i>(Orga:) Persönliche Codes</a>
         {% endif %}

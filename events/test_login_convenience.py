@@ -215,3 +215,77 @@ class ClearWordingTests(Base):
         page = self.client.get(self.url)
         for key in ("question", "idea"):
             self.assertContains(page, f'data-draft="{key}"')
+
+
+class RememberAndPurposeTests(Base):
+    def test_remember_is_preselected_for_email_codes_only(self):
+        for page in ("/accounts/login/", "/accounts/login/code/"):
+            self.assertRegex(self.client.get(page).content.decode(), r'name="remember"[^>]*checked')
+            self.assertContains(self.client.get(page), "auf fremden Geräten abwählen")
+        self.assertNotRegex(
+            self.client.get("/accounts/anmelden/").content.decode(), r'name="remember"[^>]*checked'
+        )
+
+    def test_unchecking_remember_still_ends_with_the_browser(self):
+        self.unlock()
+        self.client.post("/accounts/login/", {"login": "neu@example.org"})
+        self.client.post("/accounts/login/code/confirm/", {"code": self.code_from_mail()})
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+
+    def test_login_page_names_event_and_reason(self):
+        for target, reason in (
+            (f"{self.url}anwesenheit/", "um zuzusagen"),
+            (f"{self.url}%23duty-3", "für einen Dienst"),
+            (self.url, "um mitzumachen"),
+        ):
+            page = self.client.get(f"/accounts/login/?next={target}")
+            self.assertContains(page, reason)
+            self.assertContains(page, "bei „Spieltag“")
+
+    def test_no_purpose_for_foreign_or_missing_target(self):
+        for query in ("", "?next=https://example.com/1/", "?next=/accounts/anmelden/"):
+            self.assertNotContains(self.client.get(f"/accounts/login/{query}"), "login-purpose")
+
+    def test_password_login_keeps_the_target(self):
+        page = self.client.get(f"/accounts/login/?next={self.url}%23duty-3")
+        self.assertContains(page, f"/accounts/anmelden/?next=%2F{self.event.pk}%2F%23duty-3")
+
+
+class InviteLinkTests(Base):
+    def token(self):
+        self.client.force_login(self.orga)
+        page = self.client.get(f"{self.url}einladung/link/")
+        self.assertContains(page, "<svg")
+        token = re.search(r'value="[^"]*#([^"]+)"', page.content.decode()).group(1)
+        self.client = Client(SERVER_NAME="localhost")
+        return token
+
+    def test_link_opens_the_event(self):
+        token = self.token()  # ersetzt self.client durch einen anonymen
+        response = self.client.post(f"{self.url}einladung/", {"token": token})
+        self.assertRedirects(response, self.event.get_absolute_url(), fetch_redirect_response=False)
+        self.assertTrue(self.is_open())
+
+    def test_invite_page_alone_grants_nothing(self):
+        self.assertContains(self.client.get(f"{self.url}einladung/"), "invite-token")
+        self.assertFalse(self.is_open())
+
+    def test_new_code_ends_the_link(self):
+        token = self.token()
+        self.event.set_access_password("anders")
+        self.event.save(update_fields=["access_password_hash"])
+        self.assertContains(self.client.post(f"{self.url}einladung/", {"token": token}), "gilt nicht mehr")
+        self.assertFalse(self.is_open())
+
+    def test_token_of_another_event_or_tampered_is_rejected(self):
+        other = Event.objects.create(title="Anderes", created_by=self.orga)
+        other.set_access_password("geheim")
+        other.save()
+        token = self.token()
+        for url, value in ((f"/{other.pk}/einladung/", token), (f"{self.url}einladung/", token + "x")):
+            self.assertContains(self.client.post(url, {"token": value}), "gilt nicht mehr")
+        self.assertFalse(self.is_open())
+
+    def test_only_orga_sees_the_link(self):
+        self.client.force_login(User.objects.create(username="gast", email="gast@example.org"))
+        self.assertEqual(self.client.get(f"{self.url}einladung/link/").status_code, 403)

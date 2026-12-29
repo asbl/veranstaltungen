@@ -126,6 +126,16 @@ sich zweimal erneut senden. Wer ohne Login eine Frage, Idee oder einen
 Kommentar absendet, findet den Text nach dem Einloggen wieder im Feld
 (`draft-keeper.js`, nur im selben Tab).
 
+## Einladungslink
+
+Die Orga findet auf der Veranstaltungsseite unter „(Orga:) Einladungslink“ einen
+Link mit QR-Code, der die Veranstaltung ohne Eintippen des Codes öffnet
+(`events/invite.py`). Er gilt, bis sich der Veranstaltungscode ändert. Wer ihn
+weitergibt, gibt den Zugang weiter.
+
+Die Login-Seiten nennen Veranstaltung und Anlass; „30 Tage eingeloggt bleiben“
+ist beim Code per E-Mail vorausgewählt, bei der Passwort-Anmeldung nicht.
+
 ## Anmeldung nur mit Code (ohne E-Mail)
 
 Pro Veranstaltung lässt sich unter „Weitere Optionen“ die **Anmeldung nur mit
