@@ -154,3 +154,16 @@ class AskNameTests(Base):
         self.client.force_login(self.orga)
         response = self.client.post("/konto/name/", {"display_name": "Ada", "next": "https://example.com/"})
         self.assertRedirects(response, "/", fetch_redirect_response=False)
+
+
+class LoginTextTests(Base):
+    def test_messages_name_neither_code_field_nor_username(self):
+        self.unlock()
+        sent = self.client.post("/accounts/login/", {"login": "neu@example.org"}, follow=True)
+        self.assertNotContains(sent, "brauchst du den Code")
+        done = self.client.post("/accounts/login/code/confirm/", {"code": self.code_from_mail()}, follow=True)
+        self.assertContains(done, "Du bist jetzt angemeldet.")
+        self.assertNotContains(done, "als neu")
+
+    def test_honeypot_is_hidden_on_the_password_page(self):
+        self.assertContains(self.client.get("/accounts/anmelden/"), '<p><input type="text" name="hp_feld"')
