@@ -11,7 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .app_log import JsonLineFormatter, send_error_report
-from .models import Duty, DutySignup, Event
+from .models import Duty, DutySignup, Event, EventDay, Slot, SlotSignup
 
 
 class RequestAuditMiddlewareTests(TestCase):
@@ -37,12 +37,21 @@ class RequestAuditMiddlewareTests(TestCase):
         self.assertTrue(DutySignup.objects.filter(duty=self.duty, user=self.member).exists())
 
     def test_error_message_shown_to_user_is_logged_as_warning(self):
-        DutySignup.objects.create(duty=self.duty, user=self.owner)
+        day = EventDay.objects.create(event=self.event, date=datetime.date(2026, 9, 5))
+        slot = Slot.objects.create(
+            event=self.event,
+            day=day,
+            title="Workshop",
+            start_time=datetime.time(17, 0),
+            end_time=datetime.time(18, 0),
+            max_participants=1,
+        )
+        SlotSignup.objects.create(slot=slot, user=self.owner)
         with self.assertLogs("events.audit", level="INFO") as logs:
-            self.client.post(reverse("events:duty_signup", args=[self.duty.pk]))
+            self.client.post(reverse("events:slot_signup", args=[slot.pk]))
         [entry] = self.entries(logs)
         self.assertEqual(logs.records[0].levelno, logging.WARNING)
-        self.assertIn("keine weiteren Personen", entry["user_messages"][0])
+        self.assertIn("bereits voll", entry["user_messages"][0])
 
     def test_csrf_failure_is_logged_as_warning(self):
         client = Client(enforce_csrf_checks=True)

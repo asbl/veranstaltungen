@@ -38,7 +38,7 @@
                                                 <span class="pill">Brauchen wir nicht</span>
                                             {% elif item.target_quantity != None %}
                                                 {% if item.remaining > 0 %}
-                                                    <span class="pill full">{{ item.remaining }}{% if item.unit %} {{ item.unit }}{% endif %} von {{ item.target_quantity }}{% if item.unit %} {{ item.unit }}{% endif %} noch offen</span>
+                                                    <span class="pill {% if item.claimed_quantity > 0 %}warn{% else %}full{% endif %}">{{ item.remaining }}{% if item.unit %} {{ item.unit }}{% endif %} von {{ item.target_quantity }}{% if item.unit %} {{ item.unit }}{% endif %} noch offen</span>
                                                 {% else %}
                                                     <span class="pill">vollständig</span>
                                                 {% endif %}
@@ -56,13 +56,13 @@
                                     {% if may_write %}
                                     <div class="potluck-item-actions">
                                         <a class="btn link" href="{% url 'events:potluck_item_edit' item.pk %}"><i class="fa-solid fa-pen"></i>Bearbeiten</a>
-                                        <form class="inline" method="post" action="{% url 'events:potluck_item_not_needed' item.pk %}">
+                                        <form class="inline" method="post" action="{% action_url 'events:potluck_item_not_needed' item.pk %}">
                                             {% csrf_token %}
                                             <input type="hidden" name="not_needed" value="{% if item.not_needed_at %}0{% else %}1{% endif %}">
                                             <button type="submit" class="btn link"><i class="fa-solid {% if item.not_needed_at %}fa-rotate-left{% else %}fa-ban{% endif %}"></i>{% if item.not_needed_at %}Brauchen wir doch{% else %}Brauchen wir nicht{% endif %}</button>
                                         </form>
                                         {% if not item.claims.all and item.created_by == user or can_manage %}
-                                        <form class="inline" method="post" action="{% url 'events:potluck_item_delete' item.pk %}"
+                                        <form class="inline" method="post" action="{% action_url 'events:potluck_item_delete' item.pk %}"
                                               onsubmit="return confirm('Achtung: Der Eintrag „{{ item.title|escapejs }}“ wird inklusive aller Zusagen unwiderruflich gelöscht. Fortfahren?');">
                                             {% csrf_token %}
                                             <button type="submit" class="btn link"><i class="fa-solid fa-trash"></i>{% if not item.claims.all and item.created_by == user %}löschen{% else %}(Orga:) Löschen{% endif %}</button>
@@ -79,7 +79,7 @@
                                 {% if item.claims.all %}
                                     <div class="claims-line muted">
                                         {% for claim in item.claims.all %}
-                                            <span class="claim-entry">{% if claim.user %}{% commitment_link claim.user event claim.hides_user %}{% else %}{% user_link None event claim.name %}{% endif %}: <span class="pill quantity-pill">{{ claim.quantity }}{% if item.unit %} {{ item.unit }}{% else %}x{% endif %}</span>{% if claim.comment %} ({{ claim.comment }}){% endif %}{% if claim.entered_by and claim.entered_by != claim.user %} <span class="muted small">(eingetragen von {{ claim.entered_by|display_name }})</span>{% endif %}{% if not claim.user_is_attending %} <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> nicht angemeldet</span>{% endif %}{% if claim.user == user and may_write or can_manage %} <a class="btn link" href="{% url 'events:potluck_claim_edit' claim.pk %}"><i class="fa-solid fa-pen"></i>{% if claim.user == user %}Anzahl ändern{% else %}(Orga:) Anzahl ändern{% endif %}</a>{% endif %}{% if claim.user == user and may_write or user.is_superuser or claim.entered_by and can_manage %} <form class="inline" method="post" action="{% url 'events:potluck_claim_cancel' claim.pk %}">{% csrf_token %}<button type="submit" class="btn link"><i class="fa-solid fa-rotate-left"></i>{% if claim.user == user %}zurückziehen{% else %}(Orga:) Löschen{% endif %}</button></form>{% endif %}</span>{% if not forloop.last %}<span class="claim-sep">, </span>{% endif %}
+                                            <span class="claim-entry">{% if claim.user %}{% commitment_link claim.user event claim.hides_user %}{% else %}{% user_link None event claim.name %}{% endif %}: <span class="pill quantity-pill">{{ claim.quantity }}{% if item.unit %} {{ item.unit }}{% else %}x{% endif %}</span>{% if claim.comment %} ({{ claim.comment }}){% endif %}{% if claim.entered_by and claim.entered_by != claim.user %} <span class="muted small">(eingetragen von {{ claim.entered_by|display_name }})</span>{% endif %}{% if not claim.user_is_attending %} <span class="pill warn" title="Diese Person ist nicht (mehr) für die Veranstaltung angemeldet"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> nicht angemeldet</span>{% endif %}{% if claim.user == user and may_write or can_manage %} <a class="btn link" href="{% url 'events:potluck_claim_edit' claim.pk %}"><i class="fa-solid fa-pen"></i>{% if claim.user == user %}Anzahl ändern{% else %}(Orga:) Anzahl ändern{% endif %}</a>{% endif %}{% if claim.user == user and may_write or user.is_superuser or claim.entered_by and can_manage %} <form class="inline" method="post" action="{% action_url 'events:potluck_claim_cancel' claim.pk %}">{% csrf_token %}<button type="submit" class="btn link"><i class="fa-solid fa-rotate-left"></i>{% if claim.user == user %}zurückziehen{% else %}(Orga:) Löschen{% endif %}</button></form>{% endif %}</span>{% if not forloop.last %}<span class="claim-sep">, </span>{% endif %}
                                         {% endfor %}
                                     </div>
                                 {% endif %}

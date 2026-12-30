@@ -1754,13 +1754,24 @@ class DutyCapacityTests(TestCase):
         self.assertTrue(self.duty.is_full)
         self.assertEqual(self.duty.spots_left, 0)
 
-    def test_view_rejects_signup_when_full(self):
+    def test_view_allows_signup_when_full(self):
         DutySignup.objects.create(duty=self.duty, user=self.alice)
         client = Client(SERVER_NAME="localhost")
         client.force_login(self.bob)
         client.post(f"/dienste/{self.duty.id}/eintragen/")
-        self.assertEqual(self.duty.signups.count(), 1)
-        self.assertFalse(self.duty.signups.filter(user=self.bob).exists())
+        self.assertEqual(self.duty.signups.count(), 2)
+        self.assertTrue(self.duty.signups.filter(user=self.bob).exists())
+
+    def test_full_duty_keeps_signup_button_enabled(self):
+        DutySignup.objects.create(duty=self.duty, user=self.alice)
+        client = Client(SERVER_NAME="localhost")
+        client.force_login(self.bob)
+
+        response = client.get(f"/{self.event.pk}/")
+        html = response.content.decode()
+        start = html.index(f'action="/dienste/{self.duty.id}/eintragen/"')
+        end = html.index("</button>", start)
+        self.assertNotIn("disabled", html[start:end])
 
     def test_view_allows_signup_when_free(self):
         client = Client(SERVER_NAME="localhost")
@@ -2296,6 +2307,20 @@ class PotluckClaimForOtherTests(TestCase):
     def test_orga_sees_button_participant_does_not(self):
         self.assertContains(self.client_for(self.orga).get(f"/{self.event.pk}/"), "Für jemand anderen eintragen")
         self.assertNotContains(self.client_for(self.member).get(f"/{self.event.pk}/"), "Für jemand anderen eintragen")
+
+    def test_claim_forms_prefill_remaining_quantity_and_unit(self):
+        self.item.needed_quantity = 12
+        self.item.unit = "Flaschen"
+        self.item.save()
+        PotluckClaim.objects.create(item=self.item, user=self.member, quantity=6)
+
+        orga_form = self.client_for(self.orga).get(self.url).context["form"]
+        own_form = self.client_for(self.member).get(
+            f"/mitbringliste/{self.item.pk}/claim/"
+        ).context["form"]
+        for form in (orga_form, own_form):
+            self.assertEqual(form["quantity"].value(), 6)
+            self.assertEqual(form.fields["quantity"].label, "Menge (Flaschen)")
 
     def test_orga_can_delete_claim_it_entered_but_not_own_claims_of_others(self):
         entered = PotluckClaim.objects.create(item=self.item, name="Oma Hilde", entered_by=self.orga)
@@ -2963,6 +2988,34 @@ class PotluckListPresentationTests(TestCase):
         response = self.client.get(f"/{self.event.pk}/")
 
         self.assertNotContains(response, "Niemand bringt es mit")
+
+    def test_partially_claimed_target_quantity_is_yellow(self):
+        item = PotluckItem.objects.create(
+            event=self.event,
+            title="Bier",
+            needed_quantity=12,
+            unit="Flaschen",
+            created_by=self.user,
+        )
+
+        response = self.client.get(f"/{self.event.pk}/")
+        self.assertContains(
+            response,
+            '<span class="pill full">12 Flaschen von 12 Flaschen noch offen</span>',
+            html=True,
+        )
+
+        PotluckClaim.objects.create(item=item, user=self.user, quantity=6)
+        response = self.client.get(f"/{self.event.pk}/")
+        self.assertContains(
+            response,
+            '<span class="pill warn">6 Flaschen von 12 Flaschen noch offen</span>',
+            html=True,
+        )
+
+        PotluckClaim.objects.create(item=item, name="Gast", quantity=6)
+        response = self.client.get(f"/{self.event.pk}/")
+        self.assertContains(response, '<span class="pill">vollständig</span>', html=True)
 
 
 class ListAnchorRedirectTests(TestCase):

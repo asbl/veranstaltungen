@@ -7,7 +7,7 @@ from django.core import mail
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 
-from .models import Attendance, Decline, Event, EventDay, UserProfile
+from .models import Attendance, Decline, Event, EventDay, PotluckItem, UserProfile
 
 User = get_user_model()
 HTML = {"HTTP_ACCEPT": "text/html"}
@@ -126,6 +126,26 @@ class ReturnAfterLoginTests(Base):
             "/accounts/login/code/confirm/", {"code": self.code_from_mail(), "next": f"{self.url}#duty-1"}
         )
         self.assertEqual(response["Location"], f"{self.url}#duty-1")
+
+    def test_post_only_potluck_action_without_account_returns_to_event_page(self):
+        self.unlock()
+        item = PotluckItem.objects.create(event=self.event, title="Salat")
+        endpoint = f"/mitbringliste/{item.pk}/nicht-noetig/"
+
+        page = self.client.get(self.url).content.decode()
+        self.assertIn(f'action="/accounts/login/?next={self.url}"', page)
+        self.assertNotIn(f'action="{endpoint}"', page)
+
+        self.client.post(
+            f"/accounts/login/?next={self.url}",
+            {"login": "neu@example.org", "next": self.url},
+        )
+        response = self.client.post(
+            "/accounts/login/code/confirm/", {"code": self.code_from_mail(), "next": self.url}
+        )
+        self.assertEqual(response["Location"], self.url)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertContains(self.client.get(self.url), f'action="{endpoint}"')
 
 
 class AskNameTests(Base):

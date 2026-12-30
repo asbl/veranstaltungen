@@ -502,10 +502,25 @@ class PotluckItemForm(forms.ModelForm):
         fields = ["title", "needed_quantity", "unit", "variable_quantity", "variable_per_persons", "comment"]
 
 
+def _configure_potluck_quantity(form, item):
+    if item is None:
+        return
+    if item.unit:
+        form.fields["quantity"].label = f"Menge ({item.unit})"
+    if not form.is_bound and not form.instance.pk:
+        remaining = item.remaining
+        if remaining:
+            form.initial["quantity"] = remaining
+
+
 class PotluckClaimForm(forms.ModelForm):
     class Meta:
         model = PotluckClaim
         fields = ["quantity", "comment"]
+
+    def __init__(self, *args, item=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        _configure_potluck_quantity(self, item)
 
 
 class PersonChoiceField(forms.ModelChoiceField):
@@ -530,8 +545,9 @@ class PotluckOrgaClaimForm(forms.ModelForm):
         widgets = {"name": forms.TextInput(attrs={"list": "potluck-person-names", "autocomplete": "off"})}
         help_texts = {"name": "Nur nötig, wenn die Person oben nicht auswählbar ist, z. B. Gäste."}
 
-    def __init__(self, *args, people=None, **kwargs):
+    def __init__(self, *args, people=None, item=None, **kwargs):
         super().__init__(*args, **kwargs)
+        _configure_potluck_quantity(self, item)
         people = list(people or [])
         people.sort(key=lambda u: get_display_name(u).lower())
         self.fields["user"].queryset = get_user_model().objects.filter(pk__in=[u.pk for u in people])

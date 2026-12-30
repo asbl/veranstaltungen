@@ -1791,7 +1791,7 @@ def potluck_claim_create(request, item_id):
             + BroughtPerson.objects.filter(attendance__event=item.event).count()
         )
     if request.method == "POST":
-        form = PotluckClaimForm(request.POST)
+        form = PotluckClaimForm(request.POST, item=item)
         if form.is_valid():
             claim = form.save(commit=False)
             claim.item = item
@@ -1800,7 +1800,7 @@ def potluck_claim_create(request, item_id):
             messages.success(request, "Danke, dein Beitrag wurde eingetragen.")
             return _event_detail_anchor(item.event_id, f"potluck-{item.pk}")
     else:
-        form = PotluckClaimForm()
+        form = PotluckClaimForm(item=item)
     return render(request, "events/potluck_claim_form.html", {"event": item.event, "item": item, "form": form})
 
 
@@ -1830,7 +1830,7 @@ def potluck_claim_create_for_other(request, item_id):
         )
     people = _potluck_people(event)
     if request.method == "POST":
-        form = PotluckOrgaClaimForm(request.POST, people=people)
+        form = PotluckOrgaClaimForm(request.POST, people=people, item=item)
         if form.is_valid():
             claim = form.save(commit=False)
             claim.item = item
@@ -1845,7 +1845,7 @@ def potluck_claim_create_for_other(request, item_id):
             messages.success(request, f"Zusage für {claim.person_label} eingetragen.")
             return _event_detail_anchor(event.pk, f"potluck-{item.pk}")
     else:
-        form = PotluckOrgaClaimForm(people=people)
+        form = PotluckOrgaClaimForm(people=people, item=item)
     guest_names = sorted(
         set(BroughtPerson.objects.filter(attendance__event=event, attendance__is_surprise=False).values_list("name", flat=True)),
         key=str.lower,
@@ -1873,7 +1873,7 @@ def potluck_claim_edit(request, claim_id):
             + BroughtPerson.objects.filter(attendance__event=claim.item.event).count()
         )
     if request.method == "POST":
-        form = PotluckClaimForm(request.POST, instance=claim)
+        form = PotluckClaimForm(request.POST, instance=claim, item=claim.item)
         if form.is_valid():
             form.save()
             if is_owner:
@@ -1888,7 +1888,7 @@ def potluck_claim_edit(request, claim_id):
                 messages.success(request, "Menge als Orga aktualisiert.")
             return redirect("events:event_detail", pk=claim.item.event_id)
     else:
-        form = PotluckClaimForm(instance=claim)
+        form = PotluckClaimForm(instance=claim, item=claim.item)
     return render(
         request,
         "events/potluck_claim_form.html",
@@ -2723,8 +2723,6 @@ def duty_signup(request, duty_id):
         is_reserve = request.POST.get("role") == "reserve" and duty.category == "service"
         if duty.signups.filter(user=request.user).exists():
             messages.info(request, "Du bist bereits eingetragen.")
-        elif duty.is_full and not is_reserve:
-            messages.error(request, "Für diesen Dienst werden keine weiteren Personen mehr benötigt.")
         else:
             DutySignup.objects.create(duty=duty, user=request.user, is_reserve=is_reserve)
             messages.success(request, "Eintragung erfolgreich.")

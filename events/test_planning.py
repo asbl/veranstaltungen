@@ -37,7 +37,7 @@ class PlanningTests(TestCase):
             self.client.post(reverse("events:duty_signup", args=[duties[0].pk]))
         self.assertTrue(duties[0].is_full)
 
-    def test_reserve_does_not_fill_regular_spot_and_can_join_full_duty(self):
+    def test_reserve_does_not_fill_regular_spot_and_full_duty_accepts_more_people(self):
         duty = Duty.objects.create(event=self.event, title="Kasse", needed_people=1)
         url = reverse("events:duty_signup", args=[duty.pk])
         self.client.post(url, {"role": "reserve"})
@@ -49,11 +49,15 @@ class PlanningTests(TestCase):
         third = get_user_model().objects.create_user(username="third")
         self.client.force_login(third)
         self.client.post(url)
-        self.assertEqual(duty.signups.count(), 2)
-        self.client.post(url, {"role": "reserve"})
+        self.assertEqual(duty.signups.count(), 3)
+        self.assertEqual(duty.signup_count, 2)
         self.client.post(url, {"role": "reserve"})
         self.assertEqual(duty.signups.count(), 3)
-        self.assertEqual(duty.signup_count, 1)
+        fourth = get_user_model().objects.create_user(username="fourth")
+        self.client.force_login(fourth)
+        self.client.post(url, {"role": "reserve"})
+        self.assertEqual(duty.signups.count(), 4)
+        self.assertEqual(duty.signup_count, 2)
 
     def test_fractional_slots_and_invalid_ranges(self):
         duties = create_duty_schedule(event=self.event, title="Test", start_time=time(10), end_time=time(11, 15), slot_hours=Decimal("0.5"))

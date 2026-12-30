@@ -57,7 +57,7 @@
     {% if may_write %}
         <form class="inline" method="post" action="{% action_url 'events:duty_signup' duty.pk %}">
             {% csrf_token %}
-            <button type="submit" class="btn secondary" {% if duty.is_full %}disabled{% endif %}><i class="fa-solid fa-check"></i>Eintragen</button>
+            <button type="submit" class="btn secondary"><i class="fa-solid fa-check"></i>Eintragen</button>
         </form>
     {% endif %}
 </li>
