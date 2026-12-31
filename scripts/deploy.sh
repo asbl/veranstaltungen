@@ -22,9 +22,11 @@
 #   scripts/deploy.sh --ref e35a4cf        # Rollback auf einen älteren Stand
 #   scripts/deploy.sh --dry-run            # nur zeigen, was passieren würde
 #
-# Voraussetzungen: SSH-Zugang zum Server (DEPLOY_SSH_HOST), dort
-# passwortloses sudo für den Anmeldebenutzer und rootless Docker unter dem
-# Benutzer DEPLOY_RUN_USER.
+# Voraussetzungen: SSH-Zugang zum Server (DEPLOY_SSH_HOST) per Schlüssel, dort
+# sudo für den Anmeldebenutzer und rootless Docker unter dem Benutzer
+# DEPLOY_RUN_USER. Verlangt sudo ein Passwort, fragt das Skript einmal im
+# Terminal danach. Ohne Terminal liest es die erste Zeile der Datei in
+# DEPLOY_SUDO_PASSWORD_FILE. Das Passwort geht nur über stdin an sudo.
 #
 # Vor dem Ausrollen prüft das Skript, ob der Commit gepusht ist, ob der lokale
 # Branch hinter origin liegt und (mit --require-ci) ob die GitHub-Actions-
@@ -197,8 +199,46 @@ if [ "$DRY_RUN" = 1 ]; then say "Probelauf - es wird nichts verändert"; fi
 check_origin
 check_ci
 
+# Bleibt leer, solange sudo auf dem Server kein Passwort verlangt.
+SUDO_PASSWORD=""
+
+ssh_host() { ssh -o BatchMode=yes -o ConnectTimeout=20 "$SSH_HOST" "$@"; }
+
+# Führt einen Befehl als RUN_USER auf dem Server aus, stdin geht an den Befehl.
+# Mit Passwort liest "sudo -S" genau die erste Zeile von stdin; "-k" erzwingt
+# die Abfrage, damit diese Zeile nie beim Befehl selbst landet.
+as_run_user() {
+  if [ -z "$SUDO_PASSWORD" ]; then
+    ssh_host "sudo -n -u $RUN_USER $1"
+  else
+    { printf '%s\n' "$SUDO_PASSWORD"; cat; } | ssh_host "sudo -S -k -p '' -u $RUN_USER $1"
+  fi
+}
+
 # Führt ein Skript (stdin) als RUN_USER auf dem Server aus.
-remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" "sudo -n -u $RUN_USER bash -s"; }
+remote() { as_run_user "bash -s"; }
+
+# Prüft Anmeldung und sudo einmal vorab und holt bei Bedarf das Passwort.
+connect() {
+  local status=0 file="${DEPLOY_SUDO_PASSWORD_FILE:-}"
+  ssh_host true </dev/null >/dev/null 2>&1 \
+    || die "SSH-Anmeldung an $SSH_HOST nicht möglich (Schlüssel freigeschaltet?)"
+  as_run_user true </dev/null >/dev/null 2>&1 || status=$?
+  if [ "$status" = 0 ]; then return 0; fi
+
+  if [ -n "$file" ]; then
+    [ -r "$file" ] || die "DEPLOY_SUDO_PASSWORD_FILE ist nicht lesbar: $file"
+    IFS= read -r SUDO_PASSWORD < "$file" || true
+  elif [ -t 0 ]; then
+    IFS= read -rsp "sudo-Passwort auf $SSH_HOST: " SUDO_PASSWORD
+    printf '\n' >&2
+  else
+    die "sudo auf $SSH_HOST verlangt ein Passwort: im Terminal starten oder DEPLOY_SUDO_PASSWORD_FILE setzen"
+  fi
+  [ -n "$SUDO_PASSWORD" ] || die "kein sudo-Passwort angegeben"
+  as_run_user true </dev/null >/dev/null 2>&1 \
+    || die "sudo als $RUN_USER auf $SSH_HOST fehlgeschlagen (Passwort falsch?)"
+}
 
 wanted() {
   if [ ${#REQUESTED[@]} -eq 0 ]; then return 0; fi
@@ -237,11 +277,7 @@ compose_signature() {
   grep -v '^[[:space:]]*#' | sed -E '/^[[:space:]]*image:.*local\//s#:[A-Za-z0-9._<>-]+$#:<TAG>#' | md5sum | cut -d' ' -f1
 }
 
-if [ "$DRY_RUN" = 0 ]; then
-  if ! remote <<< 'true' >/dev/null 2>&1; then
-    die "SSH als $RUN_USER@$SSH_HOST nicht möglich"
-  fi
-fi
+if [ "$DRY_RUN" = 0 ]; then connect; fi
 
 # Dateien, die in der neuen Fassung nicht mehr vorkommen, auf dem Server
 # entfernen. Geschützte Verzeichnisse bleiben unangetastet.
@@ -266,8 +302,7 @@ remove_deleted() {
   if [ -s /tmp/.deploy-deleted.$$ ]; then
     # Liste hochladen, dann auf dem Server zeilenweise löschen. Kein
     # Quoting-Trick: der Ablauf steht als Skript da, wo er läuft.
-    ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" \
-      "sudo -n -u $RUN_USER tee $app/.deploy-deleted >/dev/null" < /tmp/.deploy-deleted.$$
+    as_run_user "tee $app/.deploy-deleted >/dev/null" < /tmp/.deploy-deleted.$$
     remote <<EOS
 set -e
 cd "$app"
@@ -307,7 +342,7 @@ EOS
   fi
 
   git archive --format=tar "$COMMIT" \
-    | ssh -o BatchMode=yes -o ConnectTimeout=20 "$SSH_HOST" "sudo -n -u $RUN_USER tar -x -C $app" \
+    | as_run_user "tar -x -C $app" \
     || die "Übertragung nach $app fehlgeschlagen"
   remote <<EOS
 set -e

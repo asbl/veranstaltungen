@@ -266,8 +266,10 @@ Compose-Datei auf dem Server bleibt Handarbeit.
 
 Die Instanzen und ihre Pfade stehen oben im Skript (`INSTANCES`). Überschreiben
 lassen sie sich per Umgebung: `DEPLOY_SSH_HOST`, `DEPLOY_RUN_USER`,
-`DEPLOY_REMOTE_BASE`, `DEPLOY_CI_WAIT`. Voraussetzungen: SSH-Zugang zum Server,
-dort passwortloses sudo und rootless Docker unter dem Container-Benutzer. Ein
+`DEPLOY_REMOTE_BASE`, `DEPLOY_CI_WAIT`. Voraussetzungen: SSH-Zugang zum Server
+per Schlüssel, dort sudo und rootless Docker unter dem Container-Benutzer.
+Verlangt sudo ein Passwort, fragt das Skript einmal im Terminal danach; ohne
+Terminal liest es die erste Zeile der Datei in `DEPLOY_SUDO_PASSWORD_FILE`. Ein
 sauberes Arbeitsverzeichnis ist Pflicht (`--allow-dirty` rollt trotzdem nur den
 Commit aus).
 
