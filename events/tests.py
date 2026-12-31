@@ -1616,6 +1616,20 @@ class GameEntrySummaryInfoTests(TestCase):
         self.assertContains(response, "ab 10 Jahren")
         self.assertContains(response, "Kurzbeschreibung")
 
+    def test_comment_badge_links_to_comments(self):
+        user = User.objects.create(username="host", email="host@example.com")
+        event = Event.objects.create(title="Spielenacht", created_by=user)
+        game = GameEntry.objects.create(event=event, name="Carcassonne", created_by=user)
+        GameComment.objects.create(game=game, author=user, text="Bringe die Erweiterung mit")
+        client = Client(SERVER_NAME="localhost")
+        client.force_login(user)
+
+        response = client.get(f"/{event.pk}/")
+
+        self.assertContains(response, f'href="#game-comments-{game.pk}"')
+        self.assertContains(response, f'id="game-comments-{game.pk}"')
+        self.assertContains(response, "1 Kommentar zu Carcassonne anzeigen")
+
 
 def _age_all_notifications(hours):
     IdeaCommentNotification.objects.update(created_at=timezone.now() - datetime.timedelta(hours=hours))
@@ -2500,7 +2514,7 @@ class GameInterestTests(TestCase):
         details_start = html.index('<details class="game-item-details">')
         details_end = html.index('</div>\n                        \n                </div>', details_start)
 
-        self.assertIn('<i class="fa-solid fa-comment"></i> 2', html[details_start:details_end])
+        self.assertIn('<i class="fa-solid fa-comment" aria-hidden="true"></i> 2', html[details_start:details_end])
         self.assertIn("Erster Kommentar", html[details_start:details_end])
         self.assertIn("Zweiter Kommentar", html[details_start:details_end])
 

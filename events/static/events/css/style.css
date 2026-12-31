@@ -1065,6 +1065,19 @@ input[type="checkbox"], input[type="radio"] {
   margin-top: 0.5rem;
 }
 
+.game-comment-link {
+  text-decoration: none;
+}
+
+.game-comment-link:hover,
+.game-comment-link:focus-visible {
+  text-decoration: underline;
+}
+
+.game-comments-panel {
+  scroll-margin-top: 5rem;
+}
+
 .game-description {
   margin-bottom: 0.5rem;
   padding-bottom: 0.5rem;

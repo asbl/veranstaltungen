@@ -4,14 +4,15 @@ document.addEventListener("DOMContentLoaded", function () {
     var target = document.getElementById(window.location.hash.slice(1));
     if (!target || !target.matches('tr[id^="potluck-"], [id^="game-"]')) return;
     var wrapper = target.closest(".game-list-wrapper");
-    if (target.hidden && wrapper && wrapper.resetGameFilters) {
+    var item = target.closest(".games-list-item") || target;
+    if (item.hidden && wrapper && wrapper.resetGameFilters) {
       wrapper.resetGameFilters();
       var count = wrapper.querySelector(".game-filter-count");
       if (count) count.textContent += " Filter für den Spielelink zurückgesetzt.";
     }
-    var details = target.querySelector(".potluck-item-details, .game-item-details");
+    var details = target.closest(".game-item-details") || target.querySelector(".potluck-item-details, .game-item-details");
     if (details) details.open = true;
-    target.scrollIntoView({ block: "nearest" });
+    target.scrollIntoView({ block: target.matches(".game-comments-panel") ? "start" : "nearest" });
   };
 
   window.addEventListener("hashchange", openItemFromHash);

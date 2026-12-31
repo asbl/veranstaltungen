@@ -91,7 +91,7 @@
                                         {% if game.claimed_by_me %}<span class="pill mine"><i class="fa-solid fa-check" aria-hidden="true"></i> Du bringst es mit</span>{% endif %}
                                         {% if game.needs_bringer %}<span class="pill warn"><i class="fa-solid fa-triangle-exclamation"></i> Mitbringer gesucht</span>{% endif %}
                                         {% if game.interested_users.count %}<span class="pill count-badge interest-count-badge {% if game.interested_users.count >= 5 %}interest-high{% elif game.interested_users.count >= 3 %}interest-medium{% else %}interest-low{% endif %}"><i class="fa-solid fa-star"></i> {{ game.interested_users.count }}</span>{% endif %}
-                                        {% if game.comments.count %}<span class="pill count-badge"><i class="fa-solid fa-comment"></i> {{ game.comments.count }}</span>{% endif %}
+                                        {% if game.comments.count %}<a class="pill count-badge game-comment-link" href="#game-comments-{{ game.pk }}" title="Zu den Kommentaren" aria-label="{{ game.comments.count }} Kommentar{{ game.comments.count|pluralize:'e' }} zu {{ game.name }} anzeigen"><i class="fa-solid fa-comment" aria-hidden="true"></i> {{ game.comments.count }}</a>{% endif %}
                                       </span>
                                     </summary>
                                     <div class="game-item-content">
